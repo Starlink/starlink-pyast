@@ -460,12 +460,8 @@ static PyObject *Object_copy( Object *self ) {
    PyObject *result = NULL;
    AstObject *new = astCopy( THIS );
 
-   if( PyErr_Occurred() ) return NULL;
-
-   if( astOK ) {
-      result = NewObject( new );
-      new = astAnnul( new );
-   }
+   if( astOK && !PyErr_Occurred() ) result = NewObject( new );
+   if( new ) new = astAnnul( new );
    TIDY;
    return result;
 }
@@ -8594,6 +8590,7 @@ typedef struct {
    Object parent;
    PyObject *source;
    PyObject *sink;
+   PyObject *failed;
    char *source_line;
    int src_count;
 } Channel;
@@ -8606,6 +8603,7 @@ static int Channel_init( Channel *self, PyObject *args, PyObject *kwds );
 static int Channel_setproxy( AstObject *this, Object *self );
 const char *source_wrapper( void );
 const char *srcseq_wrapper( void );
+static const char *EndSource( Channel *channel );
 void sink_wrapper( const char *text );
 static int ChannelFuncs( Channel *self,  PyObject *source, PyObject *sink,
                          const char *(** source_wrap)( void ),
@@ -8693,6 +8691,7 @@ static void Channel_def( Object *self ){
    Channel *channel  = (Channel *) self;
    channel->source = NULL;
    channel->sink = NULL;
+   channel->failed = NULL;
    channel->source_line = NULL;
    channel->src_count = 0;
 }
@@ -8765,16 +8764,32 @@ static int Channel_setproxy( AstObject *this, Object *self ){
 static void Channel_dealloc( Channel *self ) {
    if( self ) {
 
+/* Annul the AST object while the Channel structure still exists. Deleting
+   the AST object can invoke the source and sink functions, which use the
+   Channel structure. A deallocator cannot raise an exception, so any
+   exception they raise is reported as unraisable, naming the source or
+   sink object that raised it, and any exception that was already pending
+   is preserved. */
+      PyObject *etype;
+      PyObject *evalue;
+      PyObject *etraceback;
+      PyErr_Fetch( &etype, &evalue, &etraceback );
+      self->failed = NULL;
+      if( THIS ) {
+         astSetProxy( THIS, NULL );
+         LTHIS = astAnnul( THIS );
+      }
+      if( PyErr_Occurred() ) PyErr_WriteUnraisable( self->failed );
+      PyErr_Restore( etype, evalue, etraceback );
+
 /* Save references to resources used by the Channel, since the following
-   call to deallocate the parent Object structure may wipe the whole Channel
-   structure. We cannot free these resources yet since they may be needed
-   by the code that deallocates the parent. */
+   call to deallocate the parent Object structure wipes the whole Channel
+   structure. */
       PyObject *source = self->source;
       PyObject *sink = self->sink;
       char *source_line = self->source_line;
 
-/* Now deallocate the parent. This may use the above resources, and may
-   then additionally wipe the Channel memory structure. */
+/* Now deallocate the parent. */
       Object_dealloc( (Object *) self );
 
 /* Free the resources used by the Channel. */
@@ -8961,7 +8976,7 @@ const char *source_wrapper( void ){
    PyObject *pytext = PyObject_CallMethod( channel->source, "astsource", NULL );
    if( pytext && pytext != Py_None ) {
       channel->source_line = GetString( channel->source_line, pytext );
-      if( !channel->source_line ) {
+      if( !channel->source_line && !PyErr_Occurred() ) {
          PyErr_SetString( PyExc_TypeError, "Object returned by an AST source "
                           "function is not a string" );
       }
@@ -8969,7 +8984,25 @@ const char *source_wrapper( void ){
       channel->source_line = astFree( channel->source_line );
    }
    Py_XDECREF(pytext);
+   if( !channel->source_line ) return EndSource( channel );
    return channel->source_line;
+}
+
+/* Called by the source functions when there is no line to return, either
+   because the source is exhausted or because a Python exception has been
+   raised. The line buffer is freed. If a Python exception is pending, the
+   source is recorded as the object that failed and the AST status is set
+   so that the AST function that invoked the source function aborts, and
+   the Python method that called it then returns with the exception still
+   set. */
+
+static const char *EndSource( Channel *channel ){
+   channel->source_line = astFree( channel->source_line );
+   if( PyErr_Occurred() ) {
+      channel->failed = channel->source;
+      if( astOK ) astSetStatus( AST__BADIN );
+   }
+   return NULL;
 }
 
 void sink_wrapper( const char *text ){
@@ -9053,6 +9086,7 @@ static PyObject *FitsChan_getitem( PyObject *self, PyObject *keyword );
 static int FitsChan_contains( PyObject *self, PyObject *index );
 static PyObject *FitsChan_getiter( PyObject *self );
 static PyObject *FitsChan_next( PyObject *self );
+static int FitsChan_readsource( PyObject *self );
 static PyObject *FitsChan_keys( PyObject *self );
 static PyObject *FitsChan_readfits( FitsChan *self );
 static PyObject *FitsChan_writefits( FitsChan *self );
@@ -9323,15 +9357,28 @@ static PyObject *FitsChan_getiter( PyObject *self ) {
    return result;
 }
 
+/* A FitsChan reads its source the first time its cards are needed.
+   astFindFits does not check for an error after reading the source, so
+   this function is called first. It gets the type of the current card,
+   which reads the source at a point where a failure can be detected, and
+   does not depend on the number of cards in the FitsChan. It returns
+   non-zero if the cards can be used. */
+static int FitsChan_readsource( PyObject *self ) {
+   (void) astGetI( THIS, "CardType" );
+   return astOK && !PyErr_Occurred();
+}
+
 /* Return the next value from the iteration of a FitsChan. */
 static PyObject *FitsChan_next( PyObject *self ) {
    PyObject *result = NULL;
    char card[ 81 ];
    if( PyErr_Occurred() ) return result;
-   if( astFindFits( THIS, "%f", card, 1 ) ) {
-      result = Py_BuildValue( "s", card );
-   } else {
-      PyErr_SetString( PyExc_StopIteration, "No more header cards in FitsChan" );
+   if( FitsChan_readsource( self ) ) {
+      if( astFindFits( THIS, "%f", card, 1 ) ) {
+         result = Py_BuildValue( "s", card );
+      } else if( astOK ) {
+         PyErr_SetString( PyExc_StopIteration, "No more header cards in FitsChan" );
+      }
    }
    TIDY;
    return result;
@@ -9744,9 +9791,11 @@ static PyObject *FitsChan_findfits( FitsChan *self, PyObject *args ) {
 
    if ( PyArg_ParseTuple( args, "s|i:" NAME, &name, &inc ) && astOK ) {
       char card[ 81 ];
-      int found = astFindFits( THIS, name, card, inc );
-      if( astOK ) {
-         result = Py_BuildValue( "Os", (found ? Py_True : Py_False), card );
+      if( FitsChan_readsource( (PyObject *) self ) ) {
+         int found = astFindFits( THIS, name, card, inc );
+         if( astOK ) {
+            result = Py_BuildValue( "Os", (found ? Py_True : Py_False), card );
+         }
       }
    }
 
@@ -14038,6 +14087,8 @@ static char *GetString( void *mem, PyObject *value ) {
          Py_ssize_t text_len = 0;
          if( GetAsciiUtf8AndSize( value, "string", &text, &text_len ) ) {
             result = astStore( mem, text, (size_t) text_len + 1 );
+         } else {
+            result = astFree( mem );
          }
       } else {
          result = astFree( mem );

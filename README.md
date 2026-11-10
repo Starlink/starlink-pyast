@@ -25,6 +25,7 @@ User docs are available at http://starlink.github.io/starlink-pyast/pyast.html
   so `Plot.grid` spends far less time in `TxExt` when a plot is redrawn while zooming.
 * Text extents follow a change of figure dpi instead of using the renderer the Grf
   object first saw.
+* Exceptions raised while reading from a Channel or FitsChan source are now propagated to the caller.
 
 ### 4.2.0
 
