@@ -8593,6 +8593,9 @@ typedef struct {
    PyObject *failed;
    char *source_line;
    int src_count;
+   int src_maxlen;
+   char *src_item;
+   size_t src_offset;
 } Channel;
 
 /* Prototypes for class functions */
@@ -8604,6 +8607,8 @@ static int Channel_setproxy( AstObject *this, Object *self );
 const char *source_wrapper( void );
 const char *srcseq_wrapper( void );
 static const char *EndSource( Channel *channel );
+static const char *NextCard( Channel *channel );
+static int IsCards( const char *text, size_t len, size_t cardlen );
 static PyObject *SourceText( PyObject *value );
 void sink_wrapper( const char *text );
 static int ChannelFuncs( Channel *self,  PyObject *source, PyObject *sink,
@@ -8695,6 +8700,9 @@ static void Channel_def( Object *self ){
    channel->failed = NULL;
    channel->source_line = NULL;
    channel->src_count = 0;
+   channel->src_maxlen = 0;
+   channel->src_item = NULL;
+   channel->src_offset = 0;
 }
 
 static int Channel_init( Channel *self, PyObject *args, PyObject *kwds ){
@@ -8789,6 +8797,7 @@ static void Channel_dealloc( Channel *self ) {
       PyObject *source = self->source;
       PyObject *sink = self->sink;
       char *source_line = self->source_line;
+      char *src_item = self->src_item;
 
 /* Now deallocate the parent. */
       Object_dealloc( (Object *) self );
@@ -8797,6 +8806,7 @@ static void Channel_dealloc( Channel *self ) {
       Py_XDECREF( source );
       Py_XDECREF( sink );
       source_line = astFree( source_line );
+      src_item = astFree( src_item );
    }
    TIDY;
 }
@@ -8933,6 +8943,9 @@ static int ChannelFuncs( Channel *self, PyObject *source, PyObject *sink,
       } else if( PySequence_Check( source ) ) {
          *source_wrap = srcseq_wrapper;
          self->src_count = 0;
+         self->src_maxlen = 0;
+         self->src_item = NULL;
+         self->src_offset = 0;
          self->source = source;
          Py_INCREF( source );
 
@@ -9041,10 +9054,20 @@ void sink_wrapper( const char *text ){
    the next item in a sequence as a line of text. An item that is a string
    is used as it is, a bytes or bytearray item is decoded as ASCII, and any
    other item is converted to a string as if by the Python "str" function.
-   Any line terminator characters at the end of the text are removed. */
+   Any line terminator characters at the end of the text are removed. An
+   item that cannot be read is not read again by a later invocation.
+
+   If the Channel has a maximum line length (a FitsChan uses the length of
+   a FITS header card), an item that holds several concatenated header
+   cards (see "IsCards") is returned over successive invocations as lines
+   of the maximum length. The text of such an item is held in "src_item",
+   with "src_offset" recording how much of it has already been returned.
+   Any other item is returned as a single line. */
 
 const char *srcseq_wrapper( void ){
    Channel *channel = astChannelData;
+   if( channel->src_item ) return NextCard( channel );
+
    Py_ssize_t nitem = PySequence_Length( channel->source );
    if( nitem < 0 || channel->src_count >= nitem ) return EndSource( channel );
 
@@ -9066,7 +9089,65 @@ const char *srcseq_wrapper( void ){
                        channel->source_line[ len - 1 ] == '\r' ) ) len--;
    channel->source_line[ len ] = 0;
 
+   if( IsCards( channel->source_line, len, (size_t) channel->src_maxlen ) ) {
+      channel->src_item = channel->source_line;
+      channel->source_line = NULL;
+      channel->src_offset = 0;
+      return NextCard( channel );
+   }
+
    return channel->source_line;
+}
+
+/* Returns the next header card of the sequence item held in "src_item".
+   The item is freed once its last card has been returned. */
+
+static const char *NextCard( Channel *channel ){
+   size_t cardlen = (size_t) channel->src_maxlen;
+   channel->source_line = astStore( channel->source_line,
+                                    channel->src_item + channel->src_offset,
+                                    cardlen + 1 );
+   if( !astOK ) return NULL;
+   channel->source_line[ cardlen ] = 0;
+
+   channel->src_offset += cardlen;
+   if( !channel->src_item[ channel->src_offset ] ) {
+      channel->src_item = astFree( channel->src_item );
+      channel->src_offset = 0;
+   }
+
+   return channel->source_line;
+}
+
+/* Returns non-zero if the supplied text, of length "len", holds two or
+   more concatenated header cards of length "cardlen". Nothing in the text
+   marks it as such, so this is a heuristic. The length of the text must
+   be a multiple of the card length, and each card after the first must
+   start with a FITS keyword field. That is eight characters holding a
+   left justified name made up of upper case letters, digits, hyphens and
+   underscores, padded with spaces. The name may be blank. Text that fails
+   either test, such as a single card with a long comment, is a single
+   line. */
+
+static int IsCards( const char *text, size_t len, size_t cardlen ){
+   if( cardlen < 8 || len <= cardlen || len % cardlen != 0 ) return 0;
+
+   for( size_t offset = cardlen; offset < len; offset += cardlen ) {
+      const char *name = text + offset;
+      int padding = 0;
+      for( int i = 0; i < 8; i++ ) {
+         char c = name[ i ];
+         if( c == ' ' ) {
+            padding = 1;
+         } else if( padding || !( ( c >= 'A' && c <= 'Z' ) ||
+                                  ( c >= '0' && c <= '9' ) ||
+                                  c == '-' || c == '_' ) ) {
+            return 0;
+         }
+      }
+   }
+
+   return 1;
 }
 
 /* FitsChan */
@@ -9075,6 +9156,9 @@ const char *srcseq_wrapper( void ){
 /* Define a string holding the fully qualified Python class name. */
 #undef CLASS
 #define CLASS MODULE ".FitsChan"
+
+/* The number of characters in a FITS header card. */
+#define FITSCARD_LEN 80
 
 /* Define the class structure */
 typedef struct {
@@ -9298,8 +9382,11 @@ static int FitsChan_init( FitsChan *self, PyObject *args, PyObject *kwds ){
       result = ChannelFuncs( (Channel *) self, source, sink, &source_wrap,
                              &sink_wrap );
 
-/* Create the FitsChan using the above selected wrapper functions. */
+/* Create the FitsChan using the above selected wrapper functions. Each
+   line read from a sequence source is limited to the length of a header
+   card. */
       if( result == 0 ) {
+         ( (Channel *) self )->src_maxlen = FITSCARD_LEN;
          AstFitsChan *this = astFitsChan( source_wrap, sink_wrap, "%s", options );
 
 /* Set up "self" to be a proxy for "this". */

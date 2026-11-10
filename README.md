@@ -30,6 +30,8 @@ User docs are available at http://starlink.github.io/starlink-pyast/pyast.html
   Lines containing backslashes or tabs were corrupted, and items that were not plain strings (such as astropy cards) were read as their `repr()` text.
   Items are now passed to AST as their string value.
 * Channel and FitsChan sources can supply lines as ASCII bytes as well as strings.
+* A FitsChan can be created from a sequence of astropy Card objects (e.g. header.cards).
+  An item of the sequence that holds several concatenated 80-character cards is read as those cards.
 
 ### 4.2.0
 
