@@ -8592,7 +8592,7 @@ typedef struct {
    PyObject *sink;
    PyObject *failed;
    char *source_line;
-   int src_count;
+   Py_ssize_t src_count;
    int src_maxlen;
    char *src_item;
    size_t src_offset;
@@ -9082,8 +9082,7 @@ const char *srcseq_wrapper( void ){
    Py_ssize_t nitem = PySequence_Length( channel->source );
    if( nitem < 0 || channel->src_count >= nitem ) return EndSource( channel );
 
-   PyObject *pyitem = PySequence_GetItem( channel->source,
-                                          (Py_ssize_t) channel->src_count++ );
+   PyObject *pyitem = PySequence_GetItem( channel->source, channel->src_count++ );
    if( !pyitem ) return EndSource( channel );
 
    PyObject *pytext = SourceText( pyitem );
