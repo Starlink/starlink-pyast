@@ -8,6 +8,7 @@ import pytest
 matplotlib = pytest.importorskip("matplotlib")
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
+import starlink.Ast as Ast  # noqa: E402
 
 import starlink.Grf as Grf  # noqa: E402
 
@@ -102,3 +103,24 @@ class TestGrfMatplotlib(unittest.TestCase):
         self.grf.TxExt("270", 150.0, 100.0, "CC", 0.0, 1.0)
         self.grf.TxExt("270", 30.0, 180.0, "CC", 0.6, 0.8)
         self.assertEqual(len(self.grf._extent_cache), before + 1)
+
+    def test_size_attribute_changes_box(self):
+        def height(box):
+            return max(box[4:]) - min(box[4:])
+
+        small = height(self.grf.TxExt("Label", 150.0, 100.0, "CC", 0.0, 1.0))
+        self.grf.Attr(Ast.grfSIZE, 2.0, Ast.grfTEXT)
+        self.addCleanup(self.grf.Attr, Ast.grfSIZE, 1.0, Ast.grfTEXT)
+        large = height(self.grf.TxExt("Label", 150.0, 100.0, "CC", 0.0, 1.0))
+        self.assertGreater(large / small, 1.8)
+        self.assertLess(large / small, 2.2)
+
+    def test_font_attribute_changes_box(self):
+        def width(box):
+            return max(box[:4]) - min(box[:4])
+
+        sans = width(self.grf.TxExt("Galactic longitude", 150.0, 100.0, "CC", 0.0, 1.0))
+        self.grf.Attr(Ast.grfFONT, 2, Ast.grfTEXT)
+        self.addCleanup(self.grf.Attr, Ast.grfFONT, 1, Ast.grfTEXT)
+        serif = width(self.grf.TxExt("Galactic longitude", 150.0, 100.0, "CC", 0.0, 1.0))
+        self.assertGreater(abs(serif - sans), 1e-3 * sans)
