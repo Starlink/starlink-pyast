@@ -134,3 +134,21 @@ class TestGrfMatplotlib(unittest.TestCase):
         self.addCleanup(self.grf.Attr, Ast.grfFONT, 1, Ast.grfTEXT)
         serif = width(self.grf.TxExt("Galactic longitude", 150.0, 100.0, "CC", 0.0, 1.0))
         self.assertGreater(abs(serif - sans), 1e-3 * sans)
+
+    def test_dpi_change_is_measured_afresh(self):
+        def drawn_width(text):
+            otext = self.grf.Text(text, 150.0, 100.0, "CC", 0.0, 1.0)
+            self.fig.canvas.draw()
+            box = otext.get_window_extent(self.fig.canvas.get_renderer())
+            pts = self.ax.transData.inverted().transform([[box.x0, box.y0], [box.x1, box.y1]])
+            otext.remove()
+            return pts[1][0] - pts[0][0]
+
+        def txext_width(text):
+            box = self.grf.TxExt(text, 150.0, 100.0, "CC", 0.0, 1.0)
+            return max(box[:4]) - min(box[:4])
+
+        self.assertAlmostEqual(txext_width("Galactic"), drawn_width("Galactic"), places=6)
+        self.fig.set_dpi(200)
+        self.fig.canvas.draw()
+        self.assertAlmostEqual(txext_width("Galactic"), drawn_width("Galactic"), places=6)

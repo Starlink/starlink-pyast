@@ -180,18 +180,21 @@ class grf_matplotlib:  # noqa: N801
     #  method.
 
     def find_renderer(self, fig):
-        if not self.renderer:
-            if hasattr(fig, "canvas"):
-                if hasattr(fig.canvas, "get_renderer"):
-                    self.renderer = fig.canvas.get_renderer()
-                else:
-                    try:
-                        import io
+        #  A canvas that can supply its renderer is asked every time: the
+        #  renderer it returns changes when the figure dpi or size changes,
+        #  and text measured with a stale one has the wrong size in pixels.
+        canvas = getattr(fig, "canvas", None)
+        if canvas is not None and hasattr(canvas, "get_renderer"):
+            return canvas.get_renderer()
 
-                        fig.canvas.print_pdf(io.BytesIO())
-                        self.renderer = fig._cachedRenderer
-                    except Exception:
-                        pass
+        if not self.renderer and canvas is not None:
+            try:
+                import io
+
+                canvas.print_pdf(io.BytesIO())
+                self.renderer = fig._cachedRenderer
+            except Exception:
+                pass
 
         if not self.renderer:
             raise AttributeError(
