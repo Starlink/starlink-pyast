@@ -2,6 +2,7 @@
 
 import unittest
 
+import numpy
 import numpy.testing as npt
 import pytest
 
@@ -17,9 +18,11 @@ UPS = [(0.0, 1.0), (1.0, 0.0), (0.0, -1.0), (-1.0, 0.0), (0.6, 0.8), (-0.3, 0.95
 STRINGS = ["12", "Galactic longitude", " 45 ", "a"]
 
 
-def make_grf(xlim=(0.0, 300.0), ylim=(0.0, 200.0)):
+def make_grf(xlim=(0.0, 300.0), ylim=(0.0, 200.0), xscale=None, nonpositive="clip"):
     """A grf_matplotlib drawing into a drawn 8 by 6 inch Agg figure."""
     fig, ax = plt.subplots(figsize=(8, 6), dpi=100)
+    if xscale is not None:
+        ax.set_xscale(xscale, nonpositive=nonpositive)
     ax.set_xlim(*xlim)
     ax.set_ylim(*ylim)
     fig.canvas.draw()
@@ -55,10 +58,16 @@ class TestGrfMatplotlib(unittest.TestCase):
                 otext.remove()
 
     def test_extent_matches_reference(self):
-        configs = [((0.0, 300.0), (0.0, 200.0)), ((0.0, 300.0), (200.0, 0.0)), ((0.0, 3000.0), (0.0, 200.0))]
-        for xlim, ylim in configs:
-            grf, fig, ax = make_grf(xlim, ylim)
+        configs = [
+            {},
+            {"ylim": (200.0, 0.0)},
+            {"xlim": (0.0, 3000.0)},
+            {"xlim": (1.0, 300.0), "xscale": "log", "nonpositive": "mask"},
+        ]
+        for config in configs:
+            grf, fig, ax = make_grf(**config)
             self.addCleanup(plt.close, fig)
+            xlim, ylim = ax.get_xlim(), ax.get_ylim()
             for fx, fy in ((0.5, 0.5), (0.1, 0.9)):
                 x = xlim[0] + fx * (xlim[1] - xlim[0])
                 y = ylim[0] + fy * (ylim[1] - ylim[0])
@@ -67,6 +76,7 @@ class TestGrfMatplotlib(unittest.TestCase):
                         for upx, upy in UPS:
                             with self.subTest(xlim=xlim, ylim=ylim, text=text, just=just, up=(upx, upy)):
                                 got = grf.TxExt(text, x, y, just, upx, upy)
+                                self.assertTrue(numpy.isfinite(got).all())
                                 want = reference_extent(grf, text, x, y, just, upx, upy)
                                 npt.assert_allclose(got, want, rtol=1e-6, atol=1e-6)
 

@@ -3,6 +3,7 @@ import math
 import matplotlib
 import matplotlib.lines
 import matplotlib.pyplot
+import matplotlib.transforms
 import numpy
 
 from starlink import Ast
@@ -413,7 +414,9 @@ class grf_matplotlib:  # noqa: N801
     def _text_offsets(self, text, va, ha):
         """Return the corners of the unrotated box enclosing a string, as
         display-coordinate offsets from its reference position, in the order
-        bottom-left, bottom-right, top-right, top-left.
+        bottom-left, bottom-right, top-right, top-left. The string is laid
+        out in display space, so the result does not depend on the axes'
+        data transform.
 
         The box depends only on the string, its alignment, the current text
         properties and the figure dpi, so it is measured once per such
@@ -428,11 +431,9 @@ class grf_matplotlib:  # noqa: N801
             tprops.update(verticalalignment=va, horizontalalignment=ha, rotation=0.0, rotation_mode="anchor")
             otext = matplotlib.text.Text(0.0, 0.0, text, **tprops)
             otext.set_figure(fig)
-            otext.set_transform(self.axes.transData)
+            otext.set_transform(matplotlib.transforms.IdentityTransform())
             box = otext.get_window_extent(self.find_renderer(fig))
-            anchor = self.axes.transData.transform((0.0, 0.0))
-            corners = [[box.x0, box.y0], [box.x1, box.y0], [box.x1, box.y1], [box.x0, box.y1]]
-            offsets = numpy.array(corners) - anchor
+            offsets = numpy.array([[box.x0, box.y0], [box.x1, box.y0], [box.x1, box.y1], [box.x0, box.y1]])
             self._extent_cache[key] = offsets
         return offsets
 
