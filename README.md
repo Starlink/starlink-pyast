@@ -19,6 +19,13 @@ User docs are available at http://starlink.github.io/starlink-pyast/pyast.html
 
 ## History
 
+### Unreleased
+
+* The matplotlib Grf backend measures each text string once and caches the result,
+  so `Plot.grid` spends far less time in `TxExt` when a plot is redrawn while zooming.
+* Text extents follow a change of figure dpi instead of using the renderer the Grf
+  object first saw.
+
 ### 4.2.0
 
 Update to AST release 9.5.0.
