@@ -149,6 +149,11 @@ class grf_matplotlib:  # noqa: N801
             self._xcorr = 0.0
             self._ycorr = 0.0
 
+            #  Text boxes measured so far, keyed by string, alignment, text
+            #  properties and figure dpi, as display-coordinate offsets of
+            #  the unrotated box from its reference position.
+            self._extent_cache = {}
+
             #  Save the current character heights, and update the vertical
             #  offset correction for text.
             self.Qch()
@@ -356,9 +361,11 @@ class grf_matplotlib:  # noqa: N801
         return (self.__alpha, self.__beta)
 
     # ------------------------------------------------------------------------
-    def Text(self, text, x, y, just, upx, upy, boxprops=None):
-        if boxprops is None:
-            boxprops = {}
+    def _text_layout(self, x, y, just, upx, upy):
+        """Return the matplotlib layout of a string drawn with the given AST
+        justification and up-vector: the reference position after the
+        empirical correction, the vertical and horizontal alignment names,
+        and the rotation in degrees."""
         if just[0] == "T":
             va = "top"
         elif just[0] == "B":
@@ -376,19 +383,25 @@ class grf_matplotlib:  # noqa: N801
         rot = math.atan2(-upx, upy) * Ast.DR2D
 
         #  matplotlib always seems to plot each text string a little higher
-        #  than requested, sp correct the reference position by a small amount
+        #  than requested, so correct the reference position by a small amount
         #  determined empirically to produce visually better text positioning.
         uplen = math.sqrt(upx**2 + upy**2)
         if uplen > 0.0:
             x -= upx * self._xcorr / uplen
             y -= upy * self._ycorr / uplen
 
+        return x, y, va, ha, rot
+
+    # ------------------------------------------------------------------------
+    def Text(self, text, x, y, just, upx, upy, boxprops=None):
+        x, y, va, ha, rot = self._text_layout(x, y, just, upx, upy)
+
         props = self.__props[Ast.grfTEXT].copy()
         props["verticalalignment"] = va
         props["horizontalalignment"] = ha
         props["rotation"] = rot
         props["rotation_mode"] = "anchor"
-        if len(boxprops) > 0:
+        if boxprops:
             props["bbox"] = boxprops
 
         otext = matplotlib.text.Text(x, y, text, **props)
