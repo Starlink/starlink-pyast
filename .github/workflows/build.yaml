@@ -50,7 +50,7 @@ jobs:
 
       - name: Install matplotlib for the Grf tests
         run: |
-          uv pip install --system matplotlib || echo "matplotlib unavailable; the Grf tests will be skipped"
+          uv pip install --system --only-binary :all: matplotlib || echo "matplotlib unavailable; the Grf tests will be skipped"
 
       - name: Build and install
         run: |
