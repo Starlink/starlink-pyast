@@ -3,6 +3,7 @@ import math
 import matplotlib
 import matplotlib.lines
 import matplotlib.pyplot
+import numpy
 
 from starlink import Ast
 
@@ -409,24 +410,52 @@ class grf_matplotlib:  # noqa: N801
         return otext
 
     # ------------------------------------------------------------------------
-    def TxExt(self, text, x, y, just, upx, upy):
-        otext = self.Text(text, x, y, just, upx, upy, boxprops={"boxstyle": "square,pad=0.0"})
-        renderer = self.find_renderer(self.axes.get_figure())
-        otext.draw(renderer)
-        pix_verts = otext.get_bbox_patch().get_verts()
-        wcs_verts = otext.get_transform().inverted().transform(pix_verts)
-        otext.remove()
+    def _text_offsets(self, text, va, ha):
+        """Return the corners of the unrotated box enclosing a string, as
+        display-coordinate offsets from its reference position, in the order
+        bottom-left, bottom-right, top-right, top-left.
 
-        return (
-            wcs_verts[0][0],
-            wcs_verts[1][0],
-            wcs_verts[2][0],
-            wcs_verts[3][0],
-            wcs_verts[0][1],
-            wcs_verts[1][1],
-            wcs_verts[2][1],
-            wcs_verts[3][1],
-        )
+        The box depends only on the string, its alignment, the current text
+        properties and the figure dpi, so it is measured once per such
+        combination and then re-used wherever the string is placed.
+        """
+        props = self.__props[Ast.grfTEXT]
+        fig = self.axes.get_figure()
+        key = (text, va, ha, repr(sorted(props.items())), fig.dpi)
+        offsets = self._extent_cache.get(key)
+        if offsets is None:
+            tprops = props.copy()
+            tprops.update(verticalalignment=va, horizontalalignment=ha, rotation=0.0, rotation_mode="anchor")
+            otext = matplotlib.text.Text(0.0, 0.0, text, **tprops)
+            otext.set_figure(fig)
+            otext.set_transform(self.axes.transData)
+            box = otext.get_window_extent(self.find_renderer(fig))
+            anchor = self.axes.transData.transform((0.0, 0.0))
+            corners = [[box.x0, box.y0], [box.x1, box.y0], [box.x1, box.y1], [box.x0, box.y1]]
+            offsets = numpy.array(corners) - anchor
+            self._extent_cache[key] = offsets
+        return offsets
+
+    # ------------------------------------------------------------------------
+    def TxExt(self, text, x, y, just, upx, upy):
+        """Return the corners of the box that Text would draw the string in,
+        anti-clockwise from the text's own bottom-left, as the four x values
+        followed by the four y values.
+
+        The string is laid out with rotation_mode "anchor", so the box is the
+        cached unrotated box rotated about the reference position by the
+        angle of the up-vector.
+        """
+        if not text:
+            return (0.0,) * 8
+        x, y, va, ha, rot = self._text_layout(x, y, just, upx, upy)
+        offsets = self._text_offsets(text, va, ha)
+        angle = math.radians(rot)
+        c, s = math.cos(angle), math.sin(angle)
+        rotated = offsets @ numpy.array([[c, s], [-s, c]])
+        tr = self.axes.transData
+        corners = tr.inverted().transform(rotated + tr.transform((x, y)))
+        return tuple(float(v) for v in corners[:, 0]) + tuple(float(v) for v in corners[:, 1])
 
     # ------------------------------------------------------------------------
     def ColToInt(self, colour):

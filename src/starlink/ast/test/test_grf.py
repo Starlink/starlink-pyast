@@ -52,3 +52,53 @@ class TestGrfMatplotlib(unittest.TestCase):
                 self.assertAlmostEqual(otext.get_rotation(), rot % 360.0)
                 npt.assert_allclose(otext.get_position(), (x, y))
                 otext.remove()
+
+    def test_extent_matches_reference(self):
+        configs = [((0.0, 300.0), (0.0, 200.0)), ((0.0, 300.0), (200.0, 0.0)), ((0.0, 3000.0), (0.0, 200.0))]
+        for xlim, ylim in configs:
+            grf, fig, ax = make_grf(xlim, ylim)
+            self.addCleanup(plt.close, fig)
+            for fx, fy in ((0.5, 0.5), (0.1, 0.9)):
+                x = xlim[0] + fx * (xlim[1] - xlim[0])
+                y = ylim[0] + fy * (ylim[1] - ylim[0])
+                for text in STRINGS:
+                    for just in JUSTS:
+                        for upx, upy in UPS:
+                            with self.subTest(xlim=xlim, ylim=ylim, text=text, just=just, up=(upx, upy)):
+                                got = grf.TxExt(text, x, y, just, upx, upy)
+                                want = reference_extent(grf, text, x, y, just, upx, upy)
+                                npt.assert_allclose(got, want, rtol=1e-6, atol=1e-6)
+
+    def test_empty_text_gives_zero_box(self):
+        self.assertEqual(self.grf.TxExt("", 150.0, 100.0, "CC", 0.0, 1.0), (0.0,) * 8)
+
+    def test_corners_are_anticlockwise_from_bottom_left(self):
+        box = self.grf.TxExt("Label", 150.0, 100.0, "BL", 0.0, 1.0)
+        xb, yb = box[:4], box[4:]
+        self.assertGreater(xb[1], xb[0])
+        self.assertAlmostEqual(yb[1], yb[0])
+        self.assertGreater(yb[2], yb[1])
+        self.assertAlmostEqual(xb[2], xb[1])
+        self.assertAlmostEqual(xb[3], xb[0])
+        self.assertAlmostEqual(yb[3], yb[2])
+        # Text reading downwards: the baseline runs down the page and
+        # "up" points right.
+        box = self.grf.TxExt("Label", 150.0, 100.0, "BL", 1.0, 0.0)
+        xb, yb = box[:4], box[4:]
+        self.assertLess(yb[1], yb[0])
+        self.assertGreater(xb[2], xb[1])
+
+    def test_rotated_box_is_tight(self):
+        def sides(box):
+            pts = self.ax.transData.transform(list(zip(box[:4], box[4:], strict=True)))
+            return (((pts[1] - pts[0]) ** 2).sum() ** 0.5, ((pts[2] - pts[1]) ** 2).sum() ** 0.5)
+
+        flat = sides(self.grf.TxExt("Galactic longitude", 150.0, 100.0, "CC", 0.0, 1.0))
+        tilted = sides(self.grf.TxExt("Galactic longitude", 150.0, 100.0, "CC", 0.6, 0.8))
+        npt.assert_allclose(tilted, flat, rtol=1e-6)
+
+    def test_extent_is_measured_once_per_string(self):
+        before = len(self.grf._extent_cache)
+        self.grf.TxExt("270", 150.0, 100.0, "CC", 0.0, 1.0)
+        self.grf.TxExt("270", 30.0, 180.0, "CC", 0.6, 0.8)
+        self.assertEqual(len(self.grf._extent_cache), before + 1)
