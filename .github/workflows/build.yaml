@@ -48,6 +48,10 @@ jobs:
         run: |
           uv pip install --system pytest
 
+      - name: Install matplotlib for the Grf tests
+        run: |
+          uv pip install --system matplotlib || echo "matplotlib unavailable; the Grf tests will be skipped"
+
       - name: Build and install
         run: |
           uv pip install --system -v -e .
@@ -58,7 +62,7 @@ jobs:
 
       - name: Run tests
         run: |
-          pytest -r a -v src/starlink/ast/test/test.py
+          pytest -r a -v src/starlink/ast/test/test.py src/starlink/ast/test/test_grf.py
 
   pypi_sdist_build:
     runs-on: ubuntu-latest
