@@ -180,6 +180,11 @@ def check_libyaml() -> tuple[bool, list[str], list[str]]:
     places given by `_libyaml_locations`, and the first place where that
     works is used.
 
+    No search is made if the ``PYAST_NO_YAML`` environment variable is set
+    to a non-empty value, so that YAML support is left out of the build.
+    Wheels are built that way, since a libyaml found on the build machine
+    is not one that can be distributed.
+
     Returns
     -------
     found : `bool`
@@ -189,6 +194,10 @@ def check_libyaml() -> tuple[bool, list[str], list[str]]:
     ldflags : `list` [ `str` ]
         Any linker flags needed to compile with yaml.
     """
+    if os.environ.get("PYAST_NO_YAML"):
+        print("PYAST_NO_YAML is set; building without YAML support")
+        return False, [], []
+
     env_compile_flags = " ".join(filter(None, (os.environ.get("CFLAGS"), os.environ.get("CPPFLAGS"))))
     env_link_flags = " ".join(filter(None, (os.environ.get("LDFLAGS"), os.environ.get("LDSHARED"))))
 

@@ -113,6 +113,9 @@ jobs:
       CIBW_BUILD: "cp${{ matrix.python-version }}-{manylinux_x86_64,manylinux_aarch64,macosx_arm64,macosx_x86_64}"
       CIBW_ARCHS_MACOS: "x86_64 arm64"
       CIBW_ARCHS_LINUX: "auto aarch64"
+      # Wheels do not include YAML support, since a libyaml found on the
+      # build machine cannot be distributed.
+      CIBW_ENVIRONMENT: "PYAST_NO_YAML=1"
 
     steps:
       - name: Set up QEMU

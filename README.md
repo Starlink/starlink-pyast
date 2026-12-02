@@ -36,6 +36,7 @@ User docs are available at http://starlink.github.io/starlink-pyast/pyast.html
 * A YamlChan can read and write the ASDF/GWCS `fitswcs_imaging` transform.
   This requires a build that includes YAML support.
 * A libyaml installed by Homebrew is now found when building from source.
+  Setting the `PYAST_NO_YAML` environment variable builds without YAML support.
 * The matplotlib Grf backend measures each text string once and caches the result,
   so `Plot.grid` spends far less time in `TxExt` when a plot is redrawn while zooming.
 * Text extents follow a change of figure dpi instead of using the renderer the Grf
