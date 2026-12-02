@@ -70,6 +70,14 @@ f     The TranMap class does not define any new routines beyond those
 *        Override astGetObjSize.
 *     10-MAY-2006 (DSB):
 *        Override astEqual.
+*     7-OCT-2026 (TIMJ):
+*        RemoveRegions returns a UnitMap with the TranMap's number of
+*        axes, not the sum of its two components', when both become
+*        UnitMaps.
+*     11-NOV-2026 (TIMJ):
+*        astLoadTranMap now checks that both component Mappings were read
+*        from the dump and are Mappings, that they have the same numbers of
+*        inputs and outputs, and that the TranMap shares them.
 *class--
 */
 
@@ -1378,10 +1386,10 @@ static AstMapping *RemoveRegions( AstMapping *this_mapping, int *status ) {
          unit2 = astIsAUnitMap( newmap2 );
       }
 
-/* If both new Mappings are UnitMaps, return an equivalent UnitMap. */
+/* If both new Mappings are UnitMaps, return an equivalent UnitMap. Both
+   act on the TranMap's own inputs, so it has as many axes as either. */
       if( unit1 && unit2 ) {
-         result = (AstMapping *) astUnitMap( astGetNin( newmap1 ) +
-                                             astGetNin( newmap2 ), " ",
+         result = (AstMapping *) astUnitMap( astGetNin( newmap1 ), " ",
                                              status );
 
 /* Otherwise, return a new TranMap containing the two new Mappings. */
@@ -2234,6 +2242,10 @@ AstTranMap *astLoadTranMap_( void *mem, size_t size,
 /* Local Variables: */
    astDECLARE_GLOBALS            /* Pointer to thread-specific global data */
    AstTranMap *new;               /* Pointer to the new TranMap */
+   int nin1;                     /* No. of inputs of first component */
+   int nin2;                     /* No. of inputs of second component */
+   int nout1;                    /* No. of outputs of first component */
+   int nout2;                    /* No. of outputs of second component */
 
 /* Initialise. */
    new = NULL;
@@ -2299,6 +2311,24 @@ AstTranMap *astLoadTranMap_( void *mem, size_t size,
 /* Second Mapping. */
 /* --------------- */
       new->map2 = astReadObject( channel, "mapb", NULL );
+
+/* The component Mappings are used without further checks, so each must
+   have been read from the dump and must be a Mapping. Get the numbers of
+   inputs and outputs that each has when inverted as required. */
+      astCheckLoadedMap( new->map1, new->invert1, name,
+                         "first component Mapping", &nin1, &nout1 );
+      astCheckLoadedMap( new->map2, new->invert2, name,
+                         "second component Mapping", &nin2, &nout2 );
+
+/* The two components must have the same numbers of inputs and outputs, and
+   the TranMap must share them, as when a TranMap is constructed. */
+      if ( astOK && ( nin1 != nin2 || nout1 != nout2 ) ) {
+         astError( AST__LDERR, "astLoad(%s): The component Mappings read for "
+                   "a %s have different numbers of inputs (%d and %d) or "
+                   "outputs (%d and %d).", status, name, name, nin1, nin2,
+                   nout1, nout2 );
+      }
+      astCheckLoadedCoords( new, name, nin1, nout1 );
 
 /* If an error occurred, clean up by deleting the new TranMap. */
       if ( !astOK ) new = astDelete( new );

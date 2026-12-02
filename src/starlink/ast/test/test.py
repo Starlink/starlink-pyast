@@ -2395,8 +2395,10 @@ class TestAst(unittest.TestCase):
         n = ch.write(obj)
         self.assertEqual(n, 1)
 
+        # The cells of an order may be separated by commas when read, but
+        # are always separated by spaces when written.
         b = ss.get()
-        self.assertEqual(a, b[0])
+        self.assertEqual(b[0], "6/500 7/997 1000-1002 9/")
 
     def test_ChebyMap(self):
         lbnd = [0.0, 0.0]
