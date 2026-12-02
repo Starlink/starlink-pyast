@@ -397,6 +397,7 @@ erfa_c = (
     "eqec06.c",
     "eqeq94.c",
     "era00.c",
+    "erfadatextra.c",
     "fad03.c",
     "fae03.c",
     "faf03.c",
@@ -411,7 +412,10 @@ erfa_c = (
     "fasa03.c",
     "faur03.c",
     "fave03.c",
+    "fk45z.c",
+    "fk524.c",
     "fk52h.c",
+    "fk54z.c",
     "fk5hip.c",
     "fk5hz.c",
     "fw2m.c",
@@ -524,7 +528,6 @@ erfa_c = (
     "starpv.c",
     "sxp.c",
     "sxpv.c",
-    "t_erfa_c.c",
     "taitt.c",
     "taiut1.c",
     "taiutc.c",
@@ -603,7 +606,10 @@ if compiler.has_function("strerror_r"):
 
 have_libyaml, yaml_cflags, yaml_ldflags = check_libyaml()
 if have_libyaml:
+    # YAML selects the libyaml interface and YAML_BACKEND, which names the
+    # library in messages, enables the YAML code in yamlchan.c.
     define_macros.append(("YAML", "1"))
+    define_macros.append(("YAML_BACKEND", '"libyaml"'))
     extra_compile_args.extend(yaml_cflags)
     extra_link_args.extend(yaml_ldflags)
     extra_link_args.append("-lyaml")

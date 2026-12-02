@@ -99,6 +99,16 @@ f     The PcdMap class does not define any new routines beyond those
 *        zero by a UnitMap without reference to any neighbour, so a PcdMap
 *        simplified before Disco was changed could report that there was
 *        nothing left to do.
+*     8-SEP-2026 (TIMJ):
+*        PcdZoom: use the zoom factor the merge list applies, taking the
+*        reciprocal when the neighbouring ZoomMap is used inverted. Zoom is
+*        the stored factor regardless of Invert, so swapping a PcdMap past an
+*        inverted ZoomMap produced a forward ZoomMap of the original factor
+*        and a PcdMap derived from it, which is not the composition supplied.
+*     11-NOV-2026 (TIMJ):
+*        astLoadPcdMap now checks that the dump describes a Mapping with
+*        two inputs and two outputs. The transformation read or wrote beyond
+*        the coordinate arrays otherwise.
 *class--
 */
 
@@ -2365,8 +2375,13 @@ static void PcdZoom( AstMapping **maps, int *inverts, int ipc, int *status ){
    old_zinv = astGetInvert( zm );
    astSetInvert( zm, inverts[ 1 - ipc ] );
 
-/* Get the zoom factor from the ZoomMap. */
+/* Get the zoom factor from the ZoomMap. Unlike the PcdMap attributes read
+   below, Zoom is the stored factor whatever the Invert flag says: it is
+   ZoomMap's Transform that takes the reciprocal when the Mapping is applied
+   inverted. So the temporary Invert setting above has no effect here, and the
+   factor the merge list actually applies has to be formed explicitly. */
    zoom = astGetZoom( zm );
+   if( inverts[ 1 - ipc ] ) zoom = 1.0/zoom;
 
 /* Get the distortion coefficient from the PcdMap. */
    disco = astGetDisco( pm );
@@ -3205,6 +3220,11 @@ AstPcdMap *astLoadPcdMap_( void *mem, size_t size,
 /* ------ */
       new->disco = astReadDouble( channel, "disco", AST__BAD );
       if ( TestDisco( new, status ) ) SetDisco( new, new->disco, status );
+
+/* A PcdMap always has two inputs and two outputs, and the
+   transformation relies on this. The numbers read from the dump by the
+   parent Mapping loader are not otherwise constrained, so check them. */
+      astCheckLoadedCoords( new, name, 2, 2 );
 
 /* If an error occurred, clean up by deleting the new PcdMap. */
       if ( !astOK ) new = astDelete( new );

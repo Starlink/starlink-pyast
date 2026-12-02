@@ -45,7 +45,7 @@
 *     {enter_new_authors_here}
 
 *  History:
-*     11-FEB-2026 (makeh):
+*     1-DEC-2026 (makeh):
 *        Original version, generated automatically from the internal header
 *        files by the "makeh" script.
 *     {enter_changes_here}
@@ -547,6 +547,7 @@ void astFandl_( const char *, size_t, size_t, size_t *, size_t *, int * );
 #define astMemoryWarning(threshold)
 /* error. */
 /* ====== */
+
 /* globals. */
 /* ======== */
 #define astDECLARE_GLOBALS
@@ -555,11 +556,11 @@ void astFandl_( const char *, size_t, size_t, size_t *, size_t *, int * );
 /* unit. */
 /* ===== */
 #define AST__VMAJOR 9
-#define AST__VMINOR 3
+#define AST__VMINOR 6
 #define AST__RELEASE 0
 
 #define AST_MAJOR_VERS 9
-#define AST_MINOR_VERS 3
+#define AST_MINOR_VERS 6
 #define AST_RELEASE 0
 
 #include <stdarg.h>
@@ -572,7 +573,7 @@ void astFandl_( const char *, size_t, size_t, size_t *, size_t *, int * );
 #define AST__UNLOCKED 1
 #define AST__RUNNING 2
 #define AST__OTHER 3
-#define AST__DBL_WIDTH ((DBL_DIG + 3) + 6)
+#define AST__DBL_WIDTH ((DBL_DIG + 2) + 6)
 #define AST__FLT_WIDTH ((FLT_DIG + 3) + 6)
 #define astINVOKE(rettype,function) astERROR_INVOKE(astRet##rettype##_(function))
 
@@ -589,8 +590,7 @@ void astFandl_( const char *, size_t, size_t, size_t *, size_t *, int * );
 
 #define astMAX(aa,bb) ((aa)>(bb)?(aa):(bb))
 #define astMIN(aa,bb) ((aa)<(bb)?(aa):(bb))
-
-#define astEQUALS(aa,bb,tol) (((aa)==AST__BAD)?(((bb)==AST__BAD)?1:0):(((bb)==AST__BAD)?0:(fabs((aa)-(bb))<=(tol)*astMAX((fabs(aa)+fabs(bb))*DBL_EPSILON,DBL_MIN))))
+#define astEQUALS(aa,bb,tol) ((((aa)==(bb))||(isnan(aa)&&isnan(bb)))?1:(((aa)==AST__BAD)?(((bb)==AST__BAD)?1:0):(((bb)==AST__BAD)?0:(fabs((aa)-(bb))<=astMAX((tol)*((fabs(aa)+fabs(bb))*DBL_EPSILON),1.0E-12)))))
 #define astEQUAL(aa,bb) astEQUALS(aa,bb,1.0E5)
 
 #define AST__NULL (astI2P(0))
@@ -612,6 +612,8 @@ typedef struct AstObject {
    char usedefs;
    int iref;
    void *proxy;
+
+   struct AstKeyMap *keymap;
 } AstObject;
 
 typedef struct AstClassIdentifier {
@@ -621,6 +623,7 @@ typedef struct AstClassIdentifier {
 
 struct AstChannel;
 struct KeyMap;
+struct AstKeyMap;
 #define AST__CHANNEL_GETATTRIB_BUFF_LEN 50
 struct AstKeyMap;
 
@@ -831,6 +834,7 @@ void astShowPoints_( AstPointSet *, int * );
 
 #define AST__MAPPING_GETATTRIB_BUFF_LEN 50
 #define AST__MAPPING_RATEFUN_MAX_CACHE 5
+#define AST__MXAXES 65536
 
 #define AST__URESAMP1 (1)
 #define AST__URESAMP2 (2)
@@ -1394,8 +1398,10 @@ enum { AST__BASDF = 233934570 };
 enum { AST__UASDF = 233934578 };
 /* version. */
 /* ======== */
+
 /* object. */
 /* ======= */
+
 /* keymap. */
 /* ======= */
 #define AST__BAD_STRING "<bad>"
@@ -1728,7 +1734,7 @@ AstFitsChan *astFitsChanForId_( const char *(*)( void ),
    void astShowFits_( AstFitsChan *, int * );
    void astPurgeWCS_( AstFitsChan *, int * );
    void astPutCards_( AstFitsChan *, const char *, int * );
-   void astPutFits_( AstFitsChan *, const char [81], int, int * );
+   void astPutFits_( AstFitsChan *, const char *, int, int * );
    void astPutTable_( AstFitsChan *, struct AstFitsTable *, const char *, int * );
    void astPutTables_( AstFitsChan *, AstKeyMap *, int * );
    void astRemoveTables_( AstFitsChan *, const char *, int * );
@@ -1854,6 +1860,7 @@ void astPutColumnData_( AstFitsTable *, const char *, int, size_t, void *, int *
 #define astPutColumnData(this,column,clen,size,coldata) astINVOKE(V,astPutColumnData_(astCheckFitsTable(this),column,clen,size,coldata,STATUS_PTR))
 /* pointset. */
 /* ========= */
+
 /* axis. */
 /* ===== */
 typedef struct AstAxis {
@@ -1889,7 +1896,6 @@ void astAxisNormValues_( AstAxis *, int, int, double *, int * );
 #define astAxisUnformat(this,string,value) astINVOKE(V,astAxisUnformat_(astCheckAxis(this),string,value,STATUS_PTR))
 /* skyaxis. */
 /* ======== */
-
 #define AST__SKYAXIS_GETAXISFORMAT_BUFF_LEN 50
 #define AST__SKYAXIS_DHMSFORMAT_BUFF_LEN 70
 #define AST__SKYAXIS_DHMSUNIT_BUFF_LEN 17
@@ -1915,6 +1921,7 @@ AstSkyAxis *astSkyAxisId_( const char *, ... )__attribute__((format(printf,1,2))
 #define astSkyAxis astINVOKE(F,astSkyAxisId_)
 /* mapping. */
 /* ======== */
+
 /* cmpmap. */
 /* ======= */
 typedef struct AstCmpMap {
@@ -2026,6 +2033,7 @@ typedef struct AstSplineMap {
    double *cu;
    double *cv;
    int invniter;
+   int outunit;
    double invtol;
 } AstSplineMap;
 astPROTO_CHECK(SplineMap)
@@ -2452,6 +2460,7 @@ AstNormMap *astNormMapId_( void *, const char *, ... )__attribute__((format(prin
 #define astNormMap astINVOKE(F,astNormMapId_)
 /* shiftmap. */
 /* ========= */
+
 /* slamap. */
 /* ======= */
 #define AST__AU 1.49597870E11
@@ -2884,6 +2893,7 @@ AstZoomMap *astZoomMapId_( int, double, const char *, ... )__attribute__((format
 #define astZoomMap astINVOKE(F,astZoomMapId_)
 /* frame. */
 /* ====== */
+
 /* cmpframe. */
 /* ========= */
 #define STATUS_PTR astGetStatusPtr
@@ -3273,7 +3283,6 @@ AstPlot *astPlotId_( void *, const float [], const double [], const char *, ... 
 #define astGrfWrapper(this,name,wrapper) astINVOKE(V,astGrfWrapper_(astCheckPlot(this),name,wrapper,STATUS_PTR))
 /* plot3d. */
 /* ======= */
-
 #define STATUS_PTR astGetStatusPtr
 typedef struct AstPlot3D {
 
@@ -3304,8 +3313,10 @@ AstPlot3D *astPlot3DId_( void *, const float [], const double [], const char *, 
 #define astPlot3D astINVOKE(F,astPlot3DId_)
 /* skyframe. */
 /* ========= */
+
 /* specframe. */
 /* ========== */
+
 /* dsbspecframe. */
 /* ============= */
 typedef struct AstDSBSpecFrame {
@@ -3330,6 +3341,7 @@ AstDSBSpecFrame *astDSBSpecFrameId_( const char *, ... )__attribute__((format(pr
 #define astDSBSpecFrame astINVOKE(F,astDSBSpecFrameId_)
 /* region. */
 /* ======= */
+
 /* box. */
 /* ==== */
 typedef struct AstBox {
@@ -3908,6 +3920,7 @@ AstStcObsDataLocation *astStcObsDataLocationId_( void *, int, AstKeyMap **, cons
 #define astStcObsDataLocation astINVOKE(F,astStcObsDataLocationId_)
 /* timeframe. */
 /* ========== */
+
 /* channel. */
 /* ======== */
 /* yamlchan. */
@@ -3924,12 +3937,16 @@ typedef struct AstYamlChan {
    int yamlencoding;
    int defenc;
    AstKeyMap *anchors;
+   AstKeyMap *ref_maps;
    int gotwcs;
    const char *objectname;
    int objectset;
    int write_isa;
    AstKeyMap *obj;
    int index;
+   char *readbuf;
+   size_t readlen;
+   size_t readoff;
 
 } AstYamlChan;
 astPROTO_CHECK(YamlChan)
@@ -3952,6 +3969,7 @@ AstYamlChan *astYamlChanForId_( const char *(*)( void ),
 #define astYamlChanFor astINVOKE(F,astYamlChanForId_)
 /* fitschan. */
 /* ========= */
+
 /* mocchan. */
 /* ======== */
 #define STATUS_PTR astGetStatusPtr
@@ -4016,7 +4034,6 @@ AstStcsChan *astStcsChanForId_( const char *(*)( void ),
 #define astStcsChanFor astINVOKE(F,astStcsChanForId_)
 /* xmlchan. */
 /* ======== */
-
 #define STATUS_PTR astGetStatusPtr
 
 #define AST__XMLNS "http://www.starlink.ac.uk/ast/xml/"

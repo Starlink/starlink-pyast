@@ -113,7 +113,26 @@ f     - AST_SPECADD: Add a spectral coordinate conversion to an SpecMap
 *        velocity helpers. The pal routines are double precision; the casts
 *        were a hangover from the single-precision SLALIB REAL signatures
 *        and lost ~20 mas of angular precision (~1 mm/s of velocity).
+*     27-OCT-2026 (TIMJ):
+*        In TopoVel, convert the observer velocity from palPvobs back to
+*        km/s with ERFA_DAU, the AU palPvobs itself uses (the IAU 2012
+*        value since ERFA 2.0), so the topocentric correction is unchanged.
+*     27-OCT-2026 (TIMJ):
+*        In AddSpecCvt, copy only the user-supplied arguments. It copied
+*        the whole argument array, which for the conversions to and from
+*        heliocentric frequency has one more element than the caller
+*        supplies, so it read past the end of the caller's array.
 
+*     11-NOV-2026 (TIMJ):
+*        astLoadSpecMap now checks that the dump describes a Mapping with
+*        one input and one output, or three of each. The transformation
+*        read or wrote beyond the coordinate arrays otherwise.
+*     13-NOV-2026 (TIMJ):
+*        astLoadSpecMap now reads the conversion steps one at a time and
+*        stops at the first that is missing, growing its arrays as it goes.
+*        It sized them from the count in the dump, so a count of INT_MAX
+*        made it allocate and clear tens of gigabytes before it noticed
+*        that the first step was missing.
 *class--
 */
 
@@ -178,6 +197,7 @@ f     - AST_SPECADD: Add a spectral coordinate conversion to an SpecMap
 /* Interface definitions. */
 /* ---------------------- */
 #include "pal.h"              /* SLALIB interface */
+#include "erfam.h"            /* ERFA constants */
 
 #include "globals.h"             /* Thread-safe global data access */
 #include "error.h"               /* Error reporting facilities */
@@ -690,11 +710,14 @@ static void AddSpecCvt( AstSpecMap *this, int cvttype, int narg,
       this->cvtargs = (double **) astGrow( this->cvtargs, ncvt + 1,
                                            sizeof( double * ) );
 
-/* If OK, allocate memory and store a copy of the argument list,
-   putting a pointer to the copy into the SpecMap. */
+/* If OK, allocate memory for the argument array, putting a pointer to it
+   into the SpecMap, and copy the user-supplied arguments into it. The
+   array may be longer than the supplied arguments. */
       if ( astOK ) {
-         this->cvtargs[ ncvt ] = astStore( NULL, args,
-                                           sizeof( double ) * (size_t) szargs );
+         this->cvtargs[ ncvt ] = astMalloc( sizeof( double ) * (size_t) szargs );
+      }
+      if ( astOK ) {
+         for( i = 0; i < nargs; i++ ) this->cvtargs[ ncvt ][ i ] = args[ i ];
       }
 
 /* Store the conversion type and increment the conversion count. Also put
@@ -2844,8 +2867,9 @@ static double Rverot( double phi, double h, double ra, double da,
    palPvobs( phi, h, st, pv );
 
 /* Return the component of the observer's velocity away from the sky
-   position, and convert from AU/s to km/s. */
-   return -palDvdv( v, pv + 3 )*149.597870E6;
+   position, and convert from AU/s to km/s.  palPvobs converts metres to
+   AU with ERFA_DAU, so the same value is used here. */
+   return -palDvdv( v, pv + 3 )*( ERFA_DAU/1000.0 );
 }
 
 static void SpecAdd( AstSpecMap *this, const char *cvt, int narg,
@@ -4538,7 +4562,9 @@ AstSpecMap *astLoadSpecMap_( void *mem, size_t size,
    int argra;                    /* Index of RA argument */
    int iarg;                     /* Loop counter for arguments */
    int icvt;                     /* Loop counter for conversion steps */
+   int ncvt;                     /* Number of conversion steps in the dump */
    int nargs;                    /* Number of user-supplied arguments */
+   int ncoord;                   /* Required number of inputs and outputs */
    int szargs;                   /* Number of stored arguments */
 
 /* Get a pointer to the thread specific global data structure. */
@@ -4592,24 +4618,26 @@ AstSpecMap *astLoadSpecMap_( void *mem, size_t size,
 /* --------------------------- */
 /* Read the number of conversion steps and allocate memory to hold
    data for each step. */
-      new->ncvt = astReadInt( channel, "nspec", 0 );
-      if ( new->ncvt < 0 ) new->ncvt = 0;
-      new->cvttype = astMalloc( sizeof( int ) * (size_t) new->ncvt );
-      new->cvtargs = astMalloc( sizeof( double * ) * (size_t) new->ncvt );
+      ncvt = astReadInt( channel, "nspec", 0 );
+      if ( ncvt < 0 ) ncvt = 0;
 
-/* If an error occurred, ensure that all allocated memory is freed. */
-      if ( !astOK ) {
-         new->cvttype = astFree( new->cvttype );
-         new->cvtargs = astFree( new->cvtargs );
-
-/* Otherwise, initialise the argument pointer array. */
-      } else {
-         for ( icvt = 0; icvt < new->ncvt; icvt++ ) {
+/* A dump holds every conversion step, so read each in turn and stop at
+   the first that is missing. The arrays that describe the steps grow as
+   they are read, so that they are never larger than the dump justifies,
+   and the number of steps stored in the SpecMap is always the number
+   read so far, so that it can be deleted at any time. */
+      new->ncvt = 0;
+      new->cvttype = NULL;
+      new->cvtargs = NULL;
+      if ( astOK ) {
+         for ( icvt = 0; astOK && icvt < ncvt; icvt++ ) {
+            new->cvttype = astGrow( new->cvttype, icvt + 1, sizeof( int ) );
+            new->cvtargs = astGrow( new->cvtargs, icvt + 1,
+                                    sizeof( double * ) );
+            if ( !astOK ) break;
+            new->cvttype[ icvt ] = AST__SPEC_NULL;
             new->cvtargs[ icvt ] = NULL;
-         }
-
-/* Read in data for each conversion step... */
-         for ( icvt = 0; icvt < new->ncvt; icvt++ ) {
+            new->ncvt = icvt + 1;
 
 /* Conversion type. */
 /* ---------------- */
@@ -4668,6 +4696,12 @@ AstSpecMap *astLoadSpecMap_( void *mem, size_t size,
             if ( !astOK ) break;
          }
       }
+
+/* A SpecMap has either one input and one output, or three of each, and
+   the transformation relies on this. The numbers read from the dump by the
+   parent Mapping loader are not otherwise constrained, so check them. */
+      ncoord = ( astGetNin( new ) == 3 ) ? 3 : 1;
+      astCheckLoadedCoords( new, name, ncoord, ncoord );
 
 /* If an error occurred, clean up by deleting the new SpecMap. */
       if ( !astOK ) new = astDelete( new );

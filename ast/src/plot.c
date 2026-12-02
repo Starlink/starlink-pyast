@@ -743,6 +743,44 @@ f     - Title: The Plot title drawn using AST_GRID
 *     24-APR-2026 (TIMJ):
 *        Use round() instead of (int)(x+0.5) for logarithmic gap rounding
 *        to avoid platform-dependent results.
+*     11-NOV-2026 (TIMJ):
+*        astLoadPlot now rejects a dump whose base Frame has more axes than
+*        the fixed-length per-axis arrays in the Plot structure can hold.
+*        Otherwise the per-axis attributes read from such a dump were
+*        written beyond the ends of those arrays. It also rejects a
+*        negative number of tick mark values, and clipping information
+*        that does not match a Frame in the Plot.
+*     11-NOV-2026 (TIMJ):
+*        Trans no longer annuls an output PointSet supplied by its caller
+*        when an error occurs. The callers annul the PointSets they supply,
+*        so the PointSet was accessed after it had been freed.
+*     11-NOV-2026 (TIMJ):
+*        The copy constructor now gives the new Plot a copy of the graphics
+*        context KeyMap. The two Plots shared a single KeyMap without
+*        holding a reference each, so it was annulled twice once both had
+*        been deleted.
+*     13-NOV-2026 (TIMJ):
+*        Transform: if an error occurs, do not annul an output PointSet that
+*        was supplied by the caller, who goes on to use it.
+*     26-NOV-2026 (TIMJ):
+*        TickMarks: keep the number of minor tick values supplied through
+*        astSetTickValues even when the MinTick attribute is set, since
+*        DrawTicks reads that many values from the supplied array.
+*        DrawTicks: when drawing interior ticks from supplied tick values,
+*        read exactly nmajor and nminor values rather than one more.
+*        astInitPlot: initialise the ForceExterior attribute as unset. It was
+*        left at zero, so every new Plot reported it as set to zero and wrote
+*        it to its dump.
+*     28-NOV-2026 (AC):
+*        Crv: only draw a short curve's segment straight if the segment is
+*        short too, so a curve is not drawn across a gap in the sky.
+*     28-NOV-2026 (TIMJ):
+*        Crv: check each accepted segment longer than sqrt(2) times the
+*        tolerance (twice the lateral deviation Crv allows) by mapping the
+*        curve at its midpoint, which must lie within that deviation of
+*        the chord and near its middle, so that a chord across a gap or
+*        hole in the projection that matches its neighbours in length and
+*        direction is no longer drawn straight.
 
 *class--
 */
@@ -2303,6 +2341,7 @@ static void Clip( AstPlot *, int, const double [], const double [], int * );
 static void Copy( const AstObject *, AstObject *, int * );
 static void CopyPlotDefaults( AstPlot *, int, AstPlot *, int, int * );
 static void Crv( AstPlot *this, double *, double *, double *, int, double *, CrvStatics *, const char *, const char *, int * );
+static int CrvChordCheck( double, double, double, double, double, double, double, double );
 static void CrvLine( AstPlot *this, double, double, double, double, const char *, const char *, int * );
 static void Curve( AstPlot *, const double [], const double [], int * );
 static void CurvePlot( AstPlot *, const double *, const double *, int , AstPlotCurveData *, const char *, const char *, int * );
@@ -7604,6 +7643,91 @@ static int Cross( float ax, float ay, float bx, float by,
    return ret;
 }
 
+static int CrvChordCheck( double xa, double ya, double xb, double yb,
+                          double px, double py, double limit2,
+                          double scerr ){
+/*
+*  Name:
+*     CrvChordCheck
+
+*  Purpose:
+*     Check that a point can be the midpoint of a curve drawn as a chord.
+
+*  Type:
+*     Private function.
+
+*  Synopsis:
+*     #include "plot.h"
+*     int CrvChordCheck( double xa, double ya, double xb, double yb,
+*                        double px, double py, double limit2,
+*                        double scerr )
+
+*  Class Membership:
+*     Plot member function.
+
+*  Description:
+*     The curve between two tabulated points is to be drawn as the chord
+*     joining them, and (px,py) is the position of the curve midway in
+*     parameter between those points. This function checks that the chord
+*     is a fair representation of the curve there: the point must lie
+*     within the tolerance of the chord, and its projection on to the
+*     chord must fall in the middle part of it. The second condition is
+*     what detects a chord across a gap in the mapping: the curve itself
+*     stops at one side of the gap and resumes at the other, so the point
+*     midway along it in parameter projects on to one end of the chord
+*     rather than its middle.
+
+*  Parameters:
+*     xa, ya
+*        Graphics coordinates at the start of the chord.
+*     xb, yb
+*        Graphics coordinates at the end of the chord.
+*     px, py
+*        Graphics coordinates of the curve midway along the segment.
+*     limit2
+*        The square of the largest acceptable distance from the point to
+*        the chord, in graphics coordinates.
+*     scerr
+*        The largest acceptable ratio between the lengths of the two
+*        halves of the segment. The projection of the point must fall
+*        between 1/(1+scerr) and scerr/(1+scerr) of the way along the
+*        chord.
+
+*  Returned Value:
+*     Non-zero if the chord is acceptable, zero otherwise. A chord of zero
+*     length is always acceptable.
+
+*  Notes:
+*     - This function does not check the inherited status, since it
+*     performs no AST operations.
+*/
+
+/* Local Variables: */
+   double dx;             /* X extent of the chord */
+   double dy;             /* Y extent of the chord */
+   double len2;           /* Squared length of the chord */
+   double qx;             /* X at the projection of the point on the chord */
+   double qy;             /* Y at the projection of the point on the chord */
+   double t;              /* Fractional position of the projection */
+
+/* A chord of zero length has nothing to check. */
+   dx = xb - xa;
+   dy = yb - ya;
+   len2 = dx*dx + dy*dy;
+   if( len2 <= 0.0 ) return 1;
+
+/* Find where the point projects on to the line of the chord, as a fraction
+   of the way from the start to the end. It must fall in the middle part of
+   the chord. */
+   t = ( ( px - xa )*dx + ( py - ya )*dy )/len2;
+   if( t*( 1.0 + scerr ) < 1.0 || ( 1.0 - t )*( 1.0 + scerr ) < 1.0 ) return 0;
+
+/* It must also lie within the tolerance of the chord. */
+   qx = xa + t*dx;
+   qy = ya + t*dy;
+   return ( ( px - qx )*( px - qx ) + ( py - qy )*( py - qy ) <= limit2 );
+}
+
 static void Crv( AstPlot *this, double *d, double *x, double *y, int skipbad,
                  double *box, CrvStatics *pstatics, const char *method,
                  const char *class, int *status ){
@@ -7714,7 +7838,11 @@ static void Crv( AstPlot *this, double *d, double *x, double *y, int skipbad,
 *        than Crv_scerr,then the sub-segments will be sub-divided. Note,
 *        if either axis is mapped logarithmically onto the screen, then
 *        there will naturally be large changes in scale. Crv_scerr should
-*        always be larger than 1.0.
+*        always be larger than 1.0. It also bounds the ratio of the two
+*        halves of a single segment in the check made by CrvChordCheck:
+*        the curve's midpoint in parameter must project between
+*        1/(1+Crv_scerr) and Crv_scerr/(1+Crv_scerr) of the way along the
+*        chord, so a larger Crv_scerr also makes that check more lenient.
 *     Crv_map = void (*)( int n, double *dd, double *xx, double *yy,
 *                         const char *method, const char *class ) (Read)
 *        A pointer to a function which can be called to map "n" distances
@@ -7745,8 +7873,14 @@ static void Crv( AstPlot *this, double *d, double *x, double *y, int skipbad,
    double dl2[ CRV_NSEG ];/* Squred segment lengths */
    double dx[ CRV_NSEG ]; /* X increment along each segment */
    double dy[ CRV_NSEG ]; /* Y increment along each segment */
+   double midd[ CRV_NSEG ];/* Curve distance at the midpoint of each checked segment */
+   double midx[ CRV_NSEG ];/* Graphics X at the midpoint of each checked segment */
+   double midy[ CRV_NSEG ];/* Graphics Y at the midpoint of each checked segment */
    double totlen;         /* Total of all segment lengths */
    int i;                 /* Segment index */
+   int j;                 /* Index of a checked segment */
+   int midi[ CRV_NSEG ];  /* Segment index of each checked midpoint */
+   int nmid;              /* Number of segments checked at their midpoints */
    int seg_ok[ CRV_NSEG ];/* Flags indicating which segments can be drawn */
    int subdivide;         /* Flag indicating if segments can be subdivided */
 
@@ -7955,8 +8089,10 @@ static void Crv( AstPlot *this, double *d, double *x, double *y, int skipbad,
          statics->vy = *statics->pdy/statics->dl;
 
 /* If all segments are good and the total of all segments is very short,
-   draw it as a single line. */
-         if( totlen != AST__BAD && totlen < Crv_limit ) {
+   draw it as a single line, unless the segment itself is long (as one
+   that crosses a gap in the sky is). */
+         if( totlen != AST__BAD && totlen < Crv_limit &&
+             *statics->pdl2 < Crv_limit ) {
             seg_ok[ i ] = 1;
 
 /* Otherwise, if a unit vector in the direction of the previous segment is
@@ -8021,6 +8157,34 @@ static void Crv( AstPlot *this, double *d, double *x, double *y, int skipbad,
       statics->pdx++;
       statics->pdy++;
 
+   }
+
+/* The tests above accept a segment on the evidence of its neighbours
+   alone, so a chord across a gap in the mapping that happens to match
+   them in length and direction is accepted too. Check every accepted
+   segment long enough for such a chord to be out by more than the
+   tolerance: map the curve at the segment's parameter midpoint and
+   require that point to lie within the tolerance of the chord and near
+   its middle. A segment that fails is treated like one that failed the
+   angle test. */
+   nmid = 0;
+   for( i = 0; i < CRV_NSEG; i++ ){
+      if( seg_ok[ i ] && dl2[ i ] > 4.0*Crv_limit ) {
+         midi[ nmid ] = i;
+         midd[ nmid++ ] = 0.5*( d[ i ] + d[ i + 1 ] );
+      }
+   }
+   if( nmid > 0 ) {
+      Crv_map( nmid, midd, midx, midy, method, class, status GLOBALS_NAME );
+      for( j = 0; j < nmid && astOK; j++ ){
+         i = midi[ j ];
+         if( midx[ j ] == AST__BAD || midy[ j ] == AST__BAD ||
+             !CrvChordCheck( x[ i ], y[ i ], x[ i + 1 ], y[ i + 1 ],
+                             midx[ j ], midy[ j ], Crv_limit, Crv_scerr ) ) {
+            seg_ok[ i ] = 0;
+            if( i > 0 ) seg_ok[ i - 1 ] = 0;
+         }
+      }
    }
 
 /* Do not allow isolated segments to be OK. If a segment is flagged as being
@@ -10527,7 +10691,7 @@ static void DrawTicks( AstPlot *this, TickInfo **grid, int drawgrid,
                   b = ptr1[ 1 - axis ];
                   majflag = majflags;
 
-                  for( tick = 0; tick <= info->nmajor; tick++ ){
+                  for( tick = 0; tick < info->nmajor; tick++ ){
 
                      val =  info->ticks[ tick ];
                      if( logticks ) {
@@ -10544,7 +10708,7 @@ static void DrawTicks( AstPlot *this, TickInfo **grid, int drawgrid,
                      *(majflag++) = 1;
                   }
 
-                  for( tick = 0; tick <= info->nminor; tick++ ){
+                  for( tick = 0; tick < info->nminor; tick++ ){
 
                      val =  info->minticks[ tick ];
                      if( logticks ) {
@@ -27630,8 +27794,11 @@ static TickInfo *TickMarks( AstPlot *this, int axis, double *cen, double *gap,
       *gap = used_gap;
 
 /* If the caller has specified the number of minor tick marks to use,
-   use the specified value rather than the value found above. */
-      if( astTestMinTick( this, axis ) ){
+   use the specified value rather than the value found above. When the
+   minor tick values themselves were supplied (astSetTickValues), "nminor"
+   is the number of values in "minticks" and must not be changed, or
+   DrawTicks would read past the end of that array. */
+      if( !minticks && astTestMinTick( this, axis ) ){
          nminor = astGetMinTick( this, axis );
       }
 
@@ -28502,8 +28669,13 @@ static AstPointSet *Trans( AstPlot *this, AstFrame *frm, AstMapping *mapping,
 
     }
 
-/* If an error has occurred, annul the result. */
-   if( !astOK ) result = astAnnul( result );
+/* If an error has occurred, return a NULL pointer. The output PointSet is
+   annulled only if it was created by this function, since a PointSet
+   supplied by the caller remains the caller's to annul. */
+   if( !astOK ) {
+      if( !out ) result = astAnnul( result );
+      result = NULL;
+   }
 
 /* Return a pointer to the output PointSet. */
    return result;
@@ -28592,8 +28764,13 @@ static AstPointSet *Transform( AstMapping *this, AstPointSet *in,
 /* Annul the mapping. */
    map = astAnnul( map );
 
-/* If an error has occurred, annul the result. */
-   if( !astOK ) result = astAnnul( result );
+/* If an error has occurred, return a NULL pointer. Annul the output
+   PointSet only if it was created by this function, since one supplied
+   by the caller is the caller's to annul. */
+   if( !astOK ) {
+      if( !out ) result = astAnnul( result );
+      result = NULL;
+   }
 
 /* Return a pointer to the output PointSet. */
    return result;
@@ -29955,6 +30132,8 @@ static void Copy( const AstObject *objin, AstObject *objout, int *status ) {
    out->clip_ubnd = NULL;
    out->gat = NULL;
    out->ngat = 0;
+   out->grfcontext = NULL;
+   out->grfcontextID = NULL;
 
    for( axis = 0; axis < 3; axis++ ) {
       out->majtickgx[ axis ] = NULL;
@@ -29978,6 +30157,16 @@ static void Copy( const AstObject *objin, AstObject *objout, int *status ) {
 /* Copy the Grf function stack */
    out->grfstack = (AstGrfPtrs *) astStore( NULL, (void *) in->grfstack,
                                   sizeof(AstGrfPtrs)*(size_t)(in->grfnstack ));
+
+/* If the input Plot has a graphics context KeyMap, give the output Plot a
+   copy of it, together with a public identifier for the copy like the one
+   created by astGrfConID. Each Plot annuls its own KeyMap and identifier
+   when it is deleted. */
+   if( in->grfcontext ) {
+      out->grfcontext = astCopy( in->grfcontext );
+      out->grfcontextID = astMakeId( astClone( out->grfcontext ) );
+      astExempt( out->grfcontextID );
+   }
 
 /* Copy the information about drawn tick marks. */
    for( axis = 0; axis < 3; axis++ ) {
@@ -30011,6 +30200,12 @@ static void Copy( const AstObject *objin, AstObject *objout, int *status ) {
       out->clip_lbnd = (double *) astFree( out->clip_lbnd );
       out->clip_ubnd = (double *) astFree( out->clip_ubnd );
       out->grfstack = (AstGrfPtrs *) astFree( out->grfstack );
+      if( out->grfcontext ) {
+         out->grfcontext = astAnnul( out->grfcontext );
+         if( out->grfcontextID ) {
+            out->grfcontextID = astAnnulId( out->grfcontextID );
+         }
+      }
       SaveTick( out, -1, 0.0, 0.0, 0, status );
     }
 }
@@ -30997,6 +31192,7 @@ AstPlot *astInitPlot_( void *mem, size_t size, int init, AstPlotVtab *vtab,
    Store a value of -1 to indicate that no value has yet been set. This will
    cause a default value of 1 (yes) to be used. */
       new->tickall = -1;
+      new->forceexterior = -1;
 
 /* Graphics context identifier */
       new->grfcontext = NULL;
@@ -31286,6 +31482,7 @@ AstPlot *astLoadPlot_( void *mem, size_t size,
 
 /* Local Variables: */
    astDECLARE_GLOBALS            /* Pointer to thread-specific global data */
+   AstFrame *fr;                 /* Pointer to the clipping Frame */
    AstPlot *new;                 /* Pointer to the new Plot */
    char buff[ KEY_LEN + 1 ];     /* Buffer for keyword string */
    char *text;                   /* Textual version of integer value */
@@ -31294,6 +31491,7 @@ AstPlot *astLoadPlot_( void *mem, size_t size,
    int i;                        /* Loop count */
    int itick;                    /* Tick mark index */
    int nax;                      /* Number of base Frame axes */
+   int nclip;                    /* Number of axes in the clipping Frame */
    int ntick;                    /* Total number of ticks */
 
 /* Initialise. */
@@ -31332,6 +31530,19 @@ AstPlot *astLoadPlot_( void *mem, size_t size,
 /* Get the number of graphics (base) frame axes - 2 for a Plot, 3 for a
    Plot3D. */
    nax = astGetNin( new );
+
+/* The per-axis arrays within the Plot structure have a fixed length, large
+   enough for the base Frame of a Plot3D. The loaded base Frame is not
+   otherwise constrained here, so a corrupt dump could specify one with more
+   axes, which would make the per-axis loops below write beyond the ends of
+   those arrays. Reject such a dump, and clamp the axis count used by those
+   loops so they remain within bounds while the object is discarded. */
+   if( astOK && nax > (int) ( sizeof( new->gap ) / sizeof( new->gap[ 0 ] ) ) ) {
+      astError( AST__NAXIN, "astLoadPlot(%s): The base Frame of the %s read "
+                "from the dump has too many axes (%d).", status, name, name,
+                nax );
+      nax = sizeof( new->gap ) / sizeof( new->gap[ 0 ] );
+   }
 
 /* Read input data. */
 /* ================ */
@@ -31703,6 +31914,32 @@ AstPlot *astLoadPlot_( void *mem, size_t size,
 /* The index of the clipping Frame within the Plot. */
       new->clip_frame = astReadInt( channel, "clpfrm", AST__NOFRAME );
 
+/* When clipping is in use, astClip ensures that the clipping Frame is one
+   of the Frames in the Plot and that there is one pair of bounds for each
+   of its axes. Check that the values read from the dump honour this before
+   the number of bounds is used to size the bounds arrays. */
+      if( astOK && new->clip_axes > 0 ){
+         if( new->clip_frame < 1 || new->clip_frame > astGetNframe( new ) ){
+            astError( AST__LDERR, "astLoadPlot(%s): Invalid clipping Frame "
+                      "index (%d) read for a %s containing %d Frames.",
+                      status, name, new->clip_frame, name,
+                      astGetNframe( new ) );
+         } else {
+            fr = astGetFrame( new, new->clip_frame );
+            nclip = astGetNaxes( fr );
+            fr = astAnnul( fr );
+            if( astOK && nclip != new->clip_axes ){
+               astError( AST__LDERR, "astLoadPlot(%s): Clipping bounds were "
+                         "read for %d axes, but the clipping Frame has %d "
+                         "axes.", status, name, new->clip_axes, nclip );
+            }
+         }
+
+/* Without any bounds there is no clipping, and so no clipping Frame. */
+      } else {
+         new->clip_frame = AST__NOFRAME;
+      }
+
 /* If necessary, allocate memory to hold the bounds of the clipping volume. */
       if( new->clip_axes > 0 ){
          new->clip_lbnd = astMalloc( sizeof( double ) * (size_t) new->clip_axes );
@@ -31771,14 +32008,22 @@ AstPlot *astLoadPlot_( void *mem, size_t size,
       new->gat = NULL;
       new->ngat = 0;
 
-/* Arrays holding user-specified major and minot tick mark values. */
+/* Arrays holding user-specified major and minor tick mark values. The
+   number of values is used to size each array, so a negative count is
+   rejected, and nothing is stored if an array could not be allocated. */
       for( axis = 0; axis < 3; axis++ ) {
          sprintf( buff, "nmjtk%d", axis + 1 );
          ntick = astReadInt( channel, buff, 0 );
+         if( astOK && ntick < 0 ) {
+            astError( AST__LDERR, "astLoadPlot(%s): Invalid number of major "
+                      "tick mark values (%d) read for axis %d.", status, name,
+                      ntick, axis + 1 );
+            ntick = 0;
+         }
          new->nmajtickval[ axis ] = ntick;
          new->majtickval[ axis ] = astMalloc( ntick*sizeof( double ) );
 
-         for( itick = 0; itick < ntick; itick++ ) {
+         for( itick = 0; astOK && itick < ntick; itick++ ) {
             sprintf( buff, "mjtk%d_%d", axis + 1, itick + 1 );
             new->majtickval[ axis ][ itick ] = astReadDouble( channel, buff,
                                                               AST__BAD );
@@ -31786,10 +32031,16 @@ AstPlot *astLoadPlot_( void *mem, size_t size,
 
          sprintf( buff, "nmntk%d", axis + 1 );
          ntick = astReadInt( channel, buff, 0 );
+         if( astOK && ntick < 0 ) {
+            astError( AST__LDERR, "astLoadPlot(%s): Invalid number of minor "
+                      "tick mark values (%d) read for axis %d.", status, name,
+                      ntick, axis + 1 );
+            ntick = 0;
+         }
          new->nmintickval[ axis ] = ntick;
          new->mintickval[ axis ] = astMalloc( ntick*sizeof( double ) );
 
-         for( itick = 0; itick < ntick; itick++ ) {
+         for( itick = 0; astOK && itick < ntick; itick++ ) {
             sprintf( buff, "mntk%d_%d", axis + 1, itick + 1 );
             new->mintickval[ axis ][ itick ] = astReadDouble( channel, buff,
                                                               AST__BAD );
