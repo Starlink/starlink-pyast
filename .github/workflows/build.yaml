@@ -52,6 +52,11 @@ jobs:
         run: |
           uv pip install --system --only-binary :all: matplotlib || echo "matplotlib unavailable; the Grf tests will be skipped"
 
+      - name: Install astropy and scipy for the tests that need them
+        run: |
+          uv pip install --system --only-binary :all: astropy || echo "astropy unavailable; the astropy Card test will be skipped"
+          uv pip install --system --only-binary :all: scipy || echo "scipy unavailable; the SplineMap test will be skipped"
+
       - name: Build and install
         run: |
           uv pip install --system -v -e .
