@@ -1310,6 +1310,18 @@ class TestAst(unittest.TestCase):
         self.assertIsNone(pending)
         self.assertIsInstance(raised, ValueError)
 
+        # A colour name that is not a string is not kept alive by the getter.
+        name = ("not", "a", "string")
+
+        class TupleGrf(DummyGrf):
+            def IntToCol(self, col):
+                return name
+
+        plot = starlink.Ast.Plot(None, [0.0, 0.0, 1.0, 1.0], [0.0, 0.0, 1.0, 1.0], TupleGrf())
+        references = sys.getrefcount(name)
+        outcome(lambda: plot.Colour_Title)
+        self.assertEqual(sys.getrefcount(name), references)
+
     def test_Channel_no_warnings_or_tables(self):
         self.assertIsNone(starlink.Ast.Channel().warnings())
         self.assertIsNone(starlink.Ast.FitsChan().warnings())

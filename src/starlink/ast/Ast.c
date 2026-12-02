@@ -11664,8 +11664,8 @@ static const char *IntToColour( Plot *self, int colour ){
                }
                p = astFree( p );
             }
-            Py_DECREF( result );
          }
+         Py_XDECREF( result );
       }
 
    } else if( ! self ) {
