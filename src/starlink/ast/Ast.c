@@ -9905,7 +9905,12 @@ static PyObject *FitsChan_findfits( FitsChan *self, PyObject *args ) {
    if( PyErr_Occurred() ) return NULL;
 
    if ( PyArg_ParseTuple( args, "s|i:" NAME, &name, &inc ) && astOK ) {
+
+/* astFindFits leaves the card unchanged if the search fails, in which
+   case an empty string is returned. */
       char card[ 81 ];
+      card[ 0 ] = 0;
+
       if( FitsChan_readsource( (PyObject *) self ) ) {
          int found = astFindFits( THIS, name, card, inc );
          if( astOK ) {

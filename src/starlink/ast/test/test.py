@@ -1377,6 +1377,15 @@ class TestAst(unittest.TestCase):
                 cards = [c.rstrip() for c in starlink.Ast.FitsChan(source)]
                 self.assertEqual(cards, expected)
 
+    def test_FitsChan_findfits_no_match(self):
+        # No card is returned when the search fails.
+        fc = starlink.Ast.FitsChan(["NAXIS1  =                  100"])
+        self.assertEqual(fc.findfits("NAXIS2", False), (False, ""))
+        fc.clear("Card")
+        self.assertTrue(fc.findfits("%f", True)[0])
+        for _ in range(4):
+            self.assertEqual(fc.findfits("%f", True), (False, ""))
+
     def test_FitsChan_from_astropy_cards(self):
         try:
             from astropy.io import fits
