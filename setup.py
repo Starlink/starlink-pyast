@@ -676,6 +676,11 @@ define_macros.append(("HAVE_DECL_ISNAN", "1"))
 define_macros.append(("HAVE_INT64_T", "1"))
 define_macros.append(("HAVE_UINT64_T", "1"))
 
+# vsnprintf and long double are from C99. Without vsnprintf AST formats
+# some strings into a buffer of fixed size.
+define_macros.append(("HAVE_VSNPRINTF", "1"))
+define_macros.append(("HAVE_LONG_DOUBLE", "1"))
+
 #  Create the description of the starlink.Ast module.
 Ast = Extension("starlink.Ast", include_dirs=include_dirs, define_macros=define_macros, sources=sources)
 
