@@ -5,6 +5,7 @@ import os
 import shlex
 import sys
 import tarfile
+import tempfile
 from textwrap import dedent
 
 import numpy
@@ -125,9 +126,64 @@ class BuildExt(build_ext):
             self.parallel = saved_parallel
 
 
+def _libyaml_locations() -> list[tuple[str, str | None]]:
+    """Return the places to look for libyaml, most preferred first.
+
+    Returns
+    -------
+    locations : `list` [ `tuple` [ `str`, `str` | `None` ] ]
+        A description of each place and its installation prefix. A prefix
+        of `None` is the search path of the compiler itself.
+
+    Notes
+    -----
+    The order is:
+
+    1. The active conda environment, since a build in a conda environment
+       should use the libraries of that environment.
+    2. The search path of the compiler. This finds a system package such
+       as ``libyaml-dev`` on Ubuntu.
+    3. Homebrew, which on Apple Silicon installs into a prefix that the
+       compiler does not search.
+
+    A conda environment or Homebrew prefix is only included if it holds
+    the libyaml header file.
+
+    The compiler searches directories given in the ``CFLAGS``, ``CPPFLAGS``
+    and ``LDFLAGS`` environment variables before any of these, so a
+    libyaml selected that way takes precedence over all of them.
+    """
+    locations: list[tuple[str, str | None]] = []
+    conda_prefix = os.environ.get("CONDA_PREFIX")
+    if conda_prefix:
+        locations.append(("the conda environment", conda_prefix))
+    locations.append(("the compiler search path", None))
+
+    brew_prefixes = [os.environ.get("HOMEBREW_PREFIX")]
+    if sys.platform == "darwin":
+        brew_prefixes.append("/opt/homebrew")
+    for prefix in brew_prefixes:
+        if prefix and prefix not in [known for _, known in locations]:
+            locations.append(("Homebrew", prefix))
+
+    return [
+        (description, prefix)
+        for description, prefix in locations
+        if prefix is None or os.path.isfile(os.path.join(prefix, "include", "yaml.h"))
+    ]
+
+
 def check_libyaml() -> tuple[bool, list[str], list[str]]:
-    """check if the C module can be build by trying to compile a small
-    program against the libyaml development library.
+    """Look for the libyaml development library.
+
+    A small program is compiled and linked against libyaml in each of the
+    places given by `_libyaml_locations`, and the first place where that
+    works is used.
+
+    No search is made if the ``PYAST_NO_YAML`` environment variable is set
+    to a non-empty value, so that YAML support is left out of the build.
+    Wheels are built that way, since a libyaml found on the build machine
+    is not one that can be distributed.
 
     Returns
     -------
@@ -135,87 +191,76 @@ def check_libyaml() -> tuple[bool, list[str], list[str]]:
         Whether libyaml was detected.
     cflags : `list` [ `str` ]
         Any CFLAGS needed for compiling with YAML.
-    ldflags : `list` [ `str1 ]
+    ldflags : `list` [ `str` ]
         Any linker flags needed to compile with yaml.
     """
+    if os.environ.get("PYAST_NO_YAML"):
+        print("PYAST_NO_YAML is set; building without YAML support")
+        return False, [], []
 
-    import shutil
-    import tempfile
-
-    libraries = ["yaml"]
-    cflags = []
-    ldflags = []
-    test_include_dirs = None
-    test_library_dirs = None
-
-    env_compile_flags = " ".join(
-        filter(None, (os.environ.get("CFLAGS"), os.environ.get("CPPFLAGS")))
-    )
-    env_link_flags = " ".join(
-        filter(None, (os.environ.get("LDFLAGS"), os.environ.get("LDSHARED")))
-    )
+    env_compile_flags = " ".join(filter(None, (os.environ.get("CFLAGS"), os.environ.get("CPPFLAGS"))))
+    env_link_flags = " ".join(filter(None, (os.environ.get("LDFLAGS"), os.environ.get("LDSHARED"))))
 
     def _has_path_flag(flags, path):
         tokens = shlex.split(flags) if flags else []
         if f"-I{path}" in tokens or f"-L{path}" in tokens:
             return True
         for idx, token in enumerate(tokens):
-            if token in ("-I", "-L", "-Wl,-rpath", "-Wl,-rpath,") and idx + 1 < len(tokens) and tokens[idx + 1] == path:
+            if (
+                token in ("-I", "-L", "-Wl,-rpath", "-Wl,-rpath,")
+                and idx + 1 < len(tokens)
+                and tokens[idx + 1] == path
+            ):
                 return True
             if token.startswith("-Wl,-rpath,") and token == f"-Wl,-rpath,{path}":
                 return True
         return False
 
-    conda_prefix = os.environ.get("CONDA_PREFIX")
-    if conda_prefix:
-        conda_include = os.path.join(conda_prefix, "include")
-        conda_lib = os.path.join(conda_prefix, "lib")
-        if os.path.isdir(conda_include):
-            test_include_dirs = [conda_include]
-            if not _has_path_flag(env_compile_flags, conda_include):
-                cflags.append(f"-I{conda_include}")
-        if os.path.isdir(conda_lib):
-            test_library_dirs = [conda_lib]
-            if not _has_path_flag(env_link_flags, conda_lib):
-                ldflags.append(f"-L{conda_lib}")
-
-    # write a temporary .c file to compile
     c_code = dedent(
         """
     #include <yaml.h>
 
-    int main(int argc, char* argv[])
+    int main(void)
     {
         yaml_parser_t parser;
-        parser = parser;  /* prevent warning */
-        return 0;
+        return yaml_parser_initialize(&parser) ? 0 : 1;
     }
     """
     )
-    tmp_dir = tempfile.mkdtemp(prefix="tmp_ruamel_yaml_")
-    bin_file_name = os.path.join(tmp_dir, "test_yaml")
-    file_name = bin_file_name + ".c"
-    with open(file_name, "w") as fp:
-        fp.write(c_code)
-
-    # and try to compile it
     compiler = get_compiler()
 
-    try:
-        compiler.link_executable(
-            compiler.compile([file_name], include_dirs=test_include_dirs),
-            bin_file_name,
-            libraries=libraries,
-            library_dirs=test_library_dirs,
-        )
-    except Exception as e:
-        print(f"libyaml compilation error: {e}")
-        ret_val = False, [], []
-    else:
-        ret_val = True, cflags, ldflags
+    for description, prefix in _libyaml_locations():
+        include_dirs = [os.path.join(prefix, "include")] if prefix else []
+        library_dirs = [os.path.join(prefix, "lib")] if prefix else []
 
-    shutil.rmtree(tmp_dir)
-    return ret_val
+        # The object file is written below the temporary directory, since by
+        # default it would go below the current directory.
+        with tempfile.TemporaryDirectory(prefix="tmp_libyaml_") as tmp_dir:
+            bin_file_name = os.path.join(tmp_dir, "test_yaml")
+            file_name = bin_file_name + ".c"
+            with open(file_name, "w") as fp:
+                fp.write(c_code)
+
+            try:
+                objects = compiler.compile([file_name], output_dir=tmp_dir, include_dirs=include_dirs)
+                compiler.link_executable(
+                    objects,
+                    bin_file_name,
+                    libraries=["yaml"],
+                    library_dirs=library_dirs,
+                    extra_preargs=shlex.split(os.environ.get("LDFLAGS", "")),
+                )
+            except Exception as e:
+                print(f"libyaml is not usable from {description}: {e}")
+                continue
+
+        print(f"Using libyaml from {description}" + (f" ({prefix})" if prefix else ""))
+        cflags = [f"-I{d}" for d in include_dirs if not _has_path_flag(env_compile_flags, d)]
+        ldflags = [f"-L{d}" for d in library_dirs if not _has_path_flag(env_link_flags, d)]
+        return True, cflags, ldflags
+
+    print("libyaml was not found; building without YAML support")
+    return False, [], []
 
 
 include_dirs = []
@@ -630,6 +675,11 @@ define_macros.append(("HAVE_DECL_ISNAN", "1"))
 # Modern compilers are going to have INT64_T
 define_macros.append(("HAVE_INT64_T", "1"))
 define_macros.append(("HAVE_UINT64_T", "1"))
+
+# vsnprintf and long double are from C99. Without vsnprintf AST formats
+# some strings into a buffer of fixed size.
+define_macros.append(("HAVE_VSNPRINTF", "1"))
+define_macros.append(("HAVE_LONG_DOUBLE", "1"))
 
 #  Create the description of the starlink.Ast module.
 Ast = Extension("starlink.Ast", include_dirs=include_dirs, define_macros=define_macros, sources=sources)
