@@ -1272,6 +1272,7 @@ class TestAst(unittest.TestCase):
             "repr": repr,
             "hasattribute": lambda fc: fc.hasattribute("Ncard"),
             "index": lambda fc: fc[0],
+            "keys": lambda fc: fc.keys(),
         }
         for name, accessor in accessors.items():
             with self.subTest(accessor=name):

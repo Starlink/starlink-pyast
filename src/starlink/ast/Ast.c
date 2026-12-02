@@ -9502,12 +9502,16 @@ static PyObject *FitsChan_keys( PyObject *self ) {
    int icard0 = astGetI( THIS, "Card" );
    astClear( THIS, "Card" );
    int nkey = astGetI( THIS, "NCard" );
-   result = PyList_New( (Py_ssize_t) nkey );
-   for( i = 0; i < nkey; i++ ) {
+   if( astOK && !PyErr_Occurred() ) result = PyList_New( (Py_ssize_t) nkey );
+   for( i = 0; result && i < nkey; i++ ) {
       astSetI( THIS, "Card", i + 1 );
       const char *key = astGetC( THIS, "CardName" );
-      PyObject *pykey = Py_BuildValue( "s", key );
-      PyList_SetItem( result, (Py_ssize_t) i, pykey );
+      PyObject *pykey = astOK ? Py_BuildValue( "s", key ) : NULL;
+      if( pykey ) {
+         PyList_SetItem( result, (Py_ssize_t) i, pykey );
+      } else {
+         Py_CLEAR( result );
+      }
    }
    astSetI( THIS, "Card", icard0 );
    TIDY;
