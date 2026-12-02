@@ -19,8 +19,23 @@ User docs are available at http://starlink.github.io/starlink-pyast/pyast.html
 
 ## History
 
-### Unreleased
+### 4.3.0
 
+* Update to AST release 9.6.0.
+  This release hardens AST against corrupt and malicious input and fixes a large number of long-standing faults.
+  The full list of changes is in `ast/ast.news`.
+  Changes in behavior include:
+  * A MOC written as a string by `Moc.getmocstring` or a MocChan now separates its cells with spaces rather than commas.
+    Either form can be read.
+  * A `CDELT` value of zero in a FITS header is replaced by a millionth of the `CRVAL` value of the same axis, rather than by 1.0.
+  * Conversions from FK5 to FK4 at a Besselian epoch other than B1950 now apply the fictitious FK4 proper motion.
+    Positions near a celestial pole can change by up to 28 milli-arcseconds at B1980.
+  * Projection fixes from wcslib have been applied to WcsMap, which changes the last bit of many projected values.
+  * A `Format` attribute value must be a `printf` format for a single floating point or integer value.
+  * The ERFA library included in AST has been updated to version 2.0.1 and PAL to version 0.9.10.
+* A YamlChan can read and write the ASDF/GWCS `fitswcs_imaging` transform.
+  This requires a build that includes YAML support.
+* A libyaml installed by Homebrew is now found when building from source.
 * The matplotlib Grf backend measures each text string once and caches the result,
   so `Plot.grid` spends far less time in `TxExt` when a plot is redrawn while zooming.
 * Text extents follow a change of figure dpi instead of using the renderer the Grf
@@ -44,6 +59,7 @@ User docs are available at http://starlink.github.io/starlink-pyast/pyast.html
 ### 4.2.0
 
 Update to AST release 9.5.0.
+
 ### 4.1.0
 
 Update to AST release 9.4.0.
