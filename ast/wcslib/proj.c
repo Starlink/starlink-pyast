@@ -50,7 +50,6 @@
 *        in other modules imported as part of other software systems (e.g.
 *        SkyCat).
 *     -  astZPNfwd: Loop from prj->n to zero, not from MAXPAR to zero.
-*     -  astZPNfwd: Only return "2" if prj->n is larger than 2.
 *     -  Lots of variables are initialised to null values in order to
 *        avoid "use of uninitialised variable" messages from compilers which
 *        are not clever enough to work out that the uninitialised variable is
@@ -64,6 +63,14 @@
 *        been conditioned differently to the WCSLIB code in order to improve
 *        accuracy of the floor function for arguments very slightly below an
 *        integer value.
+*     -  astHPXrev: Take y within 1e-12 degrees of the pole's as the pole,
+*        not only y exactly at it.
+*     -  The set-up functions for the AZP, SZP, ZPN, AIR, CYP, CEA, COP, COE,
+*        COD and COO projections now record that the set-up has been done
+*        only once the projection parameters have been found to be usable.
+*        Previously this was recorded before the parameters were checked, so
+*        that after a failed set-up later calls used values that had never
+*        been calculated.
 
 *=============================================================================
 *
@@ -349,10 +356,7 @@ const char *astPRJrev_errmsg[] = {
 
 /*==========================================================================*/
 
-int astPRJset(pcode, prj)
-
-const char pcode[4];
-struct AstPrjPrm *prj;
+int astPRJset(const char pcode[4], struct AstPrjPrm *prj)
 
 {
    /* Set pointers to the forward and reverse projection routines. */
@@ -422,11 +426,7 @@ struct AstPrjPrm *prj;
 
 /*--------------------------------------------------------------------------*/
 
-int astPRJfwd(phi, theta, prj, x, y)
-
-const double phi, theta;
-struct AstPrjPrm *prj;
-double *x, *y;
+int astPRJfwd(double phi, double theta, struct AstPrjPrm *prj, double *x, double *y)
 
 {
    return prj->astPRJfwd(phi, theta, prj, x, y);
@@ -434,11 +434,7 @@ double *x, *y;
 
 /*--------------------------------------------------------------------------*/
 
-int astPRJrev(x, y, prj, phi, theta)
-
-const double x, y;
-struct AstPrjPrm *prj;
-double *phi, *theta;
+int astPRJrev(double x, double y, struct AstPrjPrm *prj, double *phi, double *theta)
 
 {
    return prj->astPRJrev(x, y, prj, phi, theta);
@@ -471,13 +467,10 @@ double *phi, *theta;
 *      prj->astPRJrev  Pointer to astAZPrev().
 *===========================================================================*/
 
-int astAZPset(prj)
-
-struct AstPrjPrm *prj;
+int astAZPset(struct AstPrjPrm *prj)
 
 {
    strcpy(prj->code, "AZP");
-   prj->flag   = icopysign(WCS__AZP, prj->flag);
    prj->phi0   =  0.0;
    prj->theta0 = 90.0;
 
@@ -509,16 +502,14 @@ struct AstPrjPrm *prj;
    prj->astPRJfwd = astAZPfwd;
    prj->astPRJrev = astAZPrev;
 
+   prj->flag = icopysign(WCS__AZP, prj->flag);
+
    return 0;
 }
 
 /*--------------------------------------------------------------------------*/
 
-int astAZPfwd(phi, theta, prj, x, y)
-
-const double phi, theta;
-struct AstPrjPrm *prj;
-double *x, *y;
+int astAZPfwd(double phi, double theta, struct AstPrjPrm *prj, double *x, double *y)
 
 {
    double a, b, cphi, cthe, r, s, t;
@@ -572,11 +563,7 @@ double *x, *y;
 
 /*--------------------------------------------------------------------------*/
 
-int astAZPrev(x, y, prj, phi, theta)
-
-const double x, y;
-struct AstPrjPrm *prj;
-double *phi, *theta;
+int astAZPrev(double x, double y, struct AstPrjPrm *prj, double *phi, double *theta)
 
 {
    double a, b, r, s, t, ycosg;
@@ -653,13 +640,10 @@ double *phi, *theta;
 *      prj->astPRJrev  Pointer to astSZPrev().
 *===========================================================================*/
 
-int astSZPset(prj)
-
-struct AstPrjPrm *prj;
+int astSZPset(struct AstPrjPrm *prj)
 
 {
    strcpy(prj->code, "SZP");
-   prj->flag   = icopysign(WCS__SZP, prj->flag);
    prj->phi0   =  0.0;
    prj->theta0 = 90.0;
 
@@ -688,16 +672,14 @@ struct AstPrjPrm *prj;
    prj->astPRJfwd = astSZPfwd;
    prj->astPRJrev = astSZPrev;
 
+   prj->flag = icopysign(WCS__SZP, prj->flag);
+
    return 0;
 }
 
 /*--------------------------------------------------------------------------*/
 
-int astSZPfwd(phi, theta, prj, x, y)
-
-const double phi, theta;
-struct AstPrjPrm *prj;
-double *x, *y;
+int astSZPfwd(double phi, double theta, struct AstPrjPrm *prj, double *x, double *y)
 
 {
    double a, b, cphi, cthe, s, sphi, t;
@@ -752,11 +734,7 @@ double *x, *y;
 
 /*--------------------------------------------------------------------------*/
 
-int astSZPrev(x, y, prj, phi, theta)
-
-const double x, y;
-struct AstPrjPrm *prj;
-double *phi, *theta;
+int astSZPrev(double x, double y, struct AstPrjPrm *prj, double *phi, double *theta)
 
 {
    double a, b, c, d, r2, sth1, sth2, sthe, sxy, t, x1, xp, y1, yp, z;
@@ -839,9 +817,7 @@ double *phi, *theta;
 *      prj->astPRJrev  Pointer to astTANrev().
 *===========================================================================*/
 
-int astTANset(prj)
-
-struct AstPrjPrm *prj;
+int astTANset(struct AstPrjPrm *prj)
 
 {
    strcpy(prj->code, "TAN");
@@ -859,11 +835,7 @@ struct AstPrjPrm *prj;
 
 /*--------------------------------------------------------------------------*/
 
-int astTANfwd(phi, theta, prj, x, y)
-
-const double phi, theta;
-struct AstPrjPrm *prj;
-double *x, *y;
+int astTANfwd(double phi, double theta, struct AstPrjPrm *prj, double *x, double *y)
 
 {
    double r, s;
@@ -890,11 +862,7 @@ double *x, *y;
 
 /*--------------------------------------------------------------------------*/
 
-int astTANrev(x, y, prj, phi, theta)
-
-const double x, y;
-struct AstPrjPrm *prj;
-double *phi, *theta;
+int astTANrev(double x, double y, struct AstPrjPrm *prj, double *phi, double *theta)
 
 {
    double r;
@@ -931,9 +899,7 @@ double *phi, *theta;
 *      prj->astPRJrev  Pointer to astSTGrev().
 *===========================================================================*/
 
-int astSTGset(prj)
-
-struct AstPrjPrm *prj;
+int astSTGset(struct AstPrjPrm *prj)
 
 {
    strcpy(prj->code, "STG");
@@ -958,11 +924,7 @@ struct AstPrjPrm *prj;
 
 /*--------------------------------------------------------------------------*/
 
-int astSTGfwd(phi, theta, prj, x, y)
-
-const double phi, theta;
-struct AstPrjPrm *prj;
-double *x, *y;
+int astSTGfwd(double phi, double theta, struct AstPrjPrm *prj, double *x, double *y)
 
 {
    double r, s;
@@ -985,11 +947,7 @@ double *x, *y;
 
 /*--------------------------------------------------------------------------*/
 
-int astSTGrev(x, y, prj, phi, theta)
-
-const double x, y;
-struct AstPrjPrm *prj;
-double *phi, *theta;
+int astSTGrev(double x, double y, struct AstPrjPrm *prj, double *phi, double *theta)
 
 {
    double r;
@@ -1031,9 +989,7 @@ double *phi, *theta;
 *      prj->astPRJrev  Pointer to astSINrev().
 *===========================================================================*/
 
-int astSINset(prj)
-
-struct AstPrjPrm *prj;
+int astSINset(struct AstPrjPrm *prj)
 
 {
    strcpy(prj->code, "SIN");
@@ -1056,11 +1012,7 @@ struct AstPrjPrm *prj;
 
 /*--------------------------------------------------------------------------*/
 
-int astSINfwd(phi, theta, prj, x, y)
-
-const double phi, theta;
-struct AstPrjPrm *prj;
-double *x, *y;
+int astSINfwd(double phi, double theta, struct AstPrjPrm *prj, double *x, double *y)
 
 {
    double cphi, cthe, sphi, t, z;
@@ -1108,11 +1060,7 @@ double *x, *y;
 
 /*--------------------------------------------------------------------------*/
 
-int astSINrev (x, y, prj, phi, theta)
-
-const double x, y;
-struct AstPrjPrm *prj;
-double *phi, *theta;
+int astSINrev(double x, double y, struct AstPrjPrm *prj, double *phi, double *theta)
 
 {
    const double tol = 1.0e-13;
@@ -1221,9 +1169,7 @@ double *phi, *theta;
 *      prj->astPRJrev  Pointer to astARCrev().
 *===========================================================================*/
 
-int astARCset(prj)
-
-struct AstPrjPrm *prj;
+int astARCset(struct AstPrjPrm *prj)
 
 {
    strcpy(prj->code, "ARC");
@@ -1248,11 +1194,7 @@ struct AstPrjPrm *prj;
 
 /*--------------------------------------------------------------------------*/
 
-int astARCfwd(phi, theta, prj, x, y)
-
-const double phi, theta;
-struct AstPrjPrm *prj;
-double *x, *y;
+int astARCfwd(double phi, double theta, struct AstPrjPrm *prj, double *x, double *y)
 
 {
    double r;
@@ -1270,11 +1212,7 @@ double *x, *y;
 
 /*--------------------------------------------------------------------------*/
 
-int astARCrev(x, y, prj, phi, theta)
-
-const double x, y;
-struct AstPrjPrm *prj;
-double *phi, *theta;
+int astARCrev(double x, double y, struct AstPrjPrm *prj, double *phi, double *theta)
 
 {
    double r;
@@ -1315,9 +1253,7 @@ double *phi, *theta;
 *      prj->astPRJrev  Pointer to astZPNrev().
 *===========================================================================*/
 
-int astZPNset(prj)
-
-struct AstPrjPrm *prj;
+int astZPNset(struct AstPrjPrm *prj)
 
 {
    int   i, j, k, plen;
@@ -1325,7 +1261,6 @@ struct AstPrjPrm *prj;
    const double tol = 1.0e-13;
 
    strcpy(prj->code, "ZPN");
-   prj->flag   = icopysign(WCS__ZPN, prj->flag);
    prj->phi0   =  0.0;
    prj->theta0 = 90.0;
 
@@ -1338,7 +1273,12 @@ struct AstPrjPrm *prj;
 
    prj->n = k;
 
-   if (k >= 3) {
+   if (k < 2) {
+      /* No point of inflection for polynomials of degree < 2. */
+      prj->w[0] = PI;
+      prj->w[1] = 0.0;
+
+   } else {
       /* Find the point of inflection closest to the pole. */
       zd1 = 0.0;
       d1  = prj->p[1];
@@ -1395,16 +1335,14 @@ struct AstPrjPrm *prj;
    prj->astPRJfwd = astZPNfwd;
    prj->astPRJrev = astZPNrev;
 
+   prj->flag = icopysign(WCS__ZPN, prj->flag);
+
    return 0;
 }
 
 /*--------------------------------------------------------------------------*/
 
-int astZPNfwd(phi, theta, prj, x, y)
-
-const double phi, theta;
-struct AstPrjPrm *prj;
-double *x, *y;
+int astZPNfwd(double phi, double theta, struct AstPrjPrm *prj, double *x, double *y)
 
 {
    int   j;
@@ -1425,7 +1363,7 @@ double *x, *y;
    *x =  r*astSind(phi);
    *y = -r*astCosd(phi);
 
-   if (prj->flag > 0 && s > prj->w[0] && prj->n > 2 ) {
+   if (prj->flag > 0 && s > prj->w[0]) {
       return 2;
    }
 
@@ -1434,11 +1372,7 @@ double *x, *y;
 
 /*--------------------------------------------------------------------------*/
 
-int astZPNrev(x, y, prj, phi, theta)
-
-const double x, y;
-struct AstPrjPrm *prj;
-double *phi, *theta;
+int astZPNrev(double x, double y, struct AstPrjPrm *prj, double *phi, double *theta)
 
 {
    int   i, j, k;
@@ -1563,9 +1497,7 @@ double *phi, *theta;
 *      prj->astPRJrev  Pointer to astZEArev().
 *===========================================================================*/
 
-int astZEAset(prj)
-
-struct AstPrjPrm *prj;
+int astZEAset(struct AstPrjPrm *prj)
 
 {
    strcpy(prj->code, "ZEA");
@@ -1590,11 +1522,7 @@ struct AstPrjPrm *prj;
 
 /*--------------------------------------------------------------------------*/
 
-int astZEAfwd(phi, theta, prj, x, y)
-
-const double phi, theta;
-struct AstPrjPrm *prj;
-double *x, *y;
+int astZEAfwd(double phi, double theta, struct AstPrjPrm *prj, double *x, double *y)
 
 {
    double r;
@@ -1612,11 +1540,7 @@ double *x, *y;
 
 /*--------------------------------------------------------------------------*/
 
-int astZEArev(x, y, prj, phi, theta)
-
-const double x, y;
-struct AstPrjPrm *prj;
-double *phi, *theta;
+int astZEArev(double x, double y, struct AstPrjPrm *prj, double *phi, double *theta)
 
 {
    double r, s;
@@ -1674,16 +1598,13 @@ double *phi, *theta;
 *      prj->astPRJrev  Pointer to astAIRrev().
 *===========================================================================*/
 
-int astAIRset(prj)
-
-struct AstPrjPrm *prj;
+int astAIRset(struct AstPrjPrm *prj)
 
 {
    const double tol = 1.0e-4;
    double cxi;
 
    strcpy(prj->code, "AIR");
-   prj->flag   =  WCS__AIR;
    prj->phi0   =  0.0;
    prj->theta0 = 90.0;
 
@@ -1709,16 +1630,14 @@ struct AstPrjPrm *prj;
    prj->astPRJfwd = astAIRfwd;
    prj->astPRJrev = astAIRrev;
 
+   prj->flag = WCS__AIR;
+
    return 0;
 }
 
 /*--------------------------------------------------------------------------*/
 
-int astAIRfwd(phi, theta, prj, x, y)
-
-const double phi, theta;
-struct AstPrjPrm *prj;
-double *x, *y;
+int astAIRfwd(double phi, double theta, struct AstPrjPrm *prj, double *x, double *y)
 
 {
    double cxi, r, txi, xi;
@@ -1750,11 +1669,7 @@ double *x, *y;
 
 /*--------------------------------------------------------------------------*/
 
-int astAIRrev(x, y, prj, phi, theta)
-
-const double x, y;
-struct AstPrjPrm *prj;
-double *phi, *theta;
+int astAIRrev(double x, double y, struct AstPrjPrm *prj, double *phi, double *theta)
 
 {
    int   j;
@@ -1849,13 +1764,10 @@ double *phi, *theta;
 *      prj->astPRJrev  Pointer to astCYPrev().
 *===========================================================================*/
 
-int astCYPset(prj)
-
-struct AstPrjPrm *prj;
+int astCYPset(struct AstPrjPrm *prj)
 
 {
    strcpy(prj->code, "CYP");
-   prj->flag   = WCS__CYP;
    prj->phi0   = 0.0;
    prj->theta0 = 0.0;
 
@@ -1894,16 +1806,14 @@ struct AstPrjPrm *prj;
    prj->astPRJfwd = astCYPfwd;
    prj->astPRJrev = astCYPrev;
 
+   prj->flag = WCS__CYP;
+
    return 0;
 }
 
 /*--------------------------------------------------------------------------*/
 
-int astCYPfwd(phi, theta, prj, x, y)
-
-const double phi, theta;
-struct AstPrjPrm *prj;
-double *x, *y;
+int astCYPfwd(double phi, double theta, struct AstPrjPrm *prj, double *x, double *y)
 
 {
    double s;
@@ -1925,11 +1835,7 @@ double *x, *y;
 
 /*--------------------------------------------------------------------------*/
 
-int astCYPrev(x, y, prj, phi, theta)
-
-const double x, y;
-struct AstPrjPrm *prj;
-double *phi, *theta;
+int astCYPrev(double x, double y, struct AstPrjPrm *prj, double *phi, double *theta)
 
 {
    double eta;
@@ -1984,13 +1890,10 @@ double *phi, *theta;
 *      prj->astPRJrev  Pointer to astCEArev().
 *===========================================================================*/
 
-int astCEAset(prj)
-
-struct AstPrjPrm *prj;
+int astCEAset(struct AstPrjPrm *prj)
 
 {
    strcpy(prj->code, "CEA");
-   prj->flag   = WCS__CEA;
    prj->phi0   = 0.0;
    prj->theta0 = 0.0;
 
@@ -2016,16 +1919,14 @@ struct AstPrjPrm *prj;
    prj->astPRJfwd = astCEAfwd;
    prj->astPRJrev = astCEArev;
 
+   prj->flag = WCS__CEA;
+
    return 0;
 }
 
 /*--------------------------------------------------------------------------*/
 
-int astCEAfwd(phi, theta, prj, x, y)
-
-const double phi, theta;
-struct AstPrjPrm *prj;
-double *x, *y;
+int astCEAfwd(double phi, double theta, struct AstPrjPrm *prj, double *x, double *y)
 
 {
    if (prj->flag != WCS__CEA) {
@@ -2040,11 +1941,7 @@ double *x, *y;
 
 /*--------------------------------------------------------------------------*/
 
-int astCEArev(x, y, prj, phi, theta)
-
-const double x, y;
-struct AstPrjPrm *prj;
-double *phi, *theta;
+int astCEArev(double x, double y, struct AstPrjPrm *prj, double *phi, double *theta)
 
 {
    double s;
@@ -2085,9 +1982,7 @@ double *phi, *theta;
 *      prj->astPRJrev  Pointer to astCARrev().
 *===========================================================================*/
 
-int astCARset(prj)
-
-struct AstPrjPrm *prj;
+int astCARset(struct AstPrjPrm *prj)
 
 {
    strcpy(prj->code, "CAR");
@@ -2112,11 +2007,7 @@ struct AstPrjPrm *prj;
 
 /*--------------------------------------------------------------------------*/
 
-int astCARfwd(phi, theta, prj, x, y)
-
-const double phi, theta;
-struct AstPrjPrm *prj;
-double *x, *y;
+int astCARfwd(double phi, double theta, struct AstPrjPrm *prj, double *x, double *y)
 
 {
    if (prj->flag != WCS__CAR) {
@@ -2131,11 +2022,7 @@ double *x, *y;
 
 /*--------------------------------------------------------------------------*/
 
-int astCARrev(x, y, prj, phi, theta)
-
-const double x, y;
-struct AstPrjPrm *prj;
-double *phi, *theta;
+int astCARrev(double x, double y, struct AstPrjPrm *prj, double *phi, double *theta)
 
 {
    if (prj->flag != WCS__CAR) {
@@ -2165,9 +2052,7 @@ double *phi, *theta;
 *      prj->astPRJrev  Pointer to astMERrev().
 *===========================================================================*/
 
-int astMERset(prj)
-
-struct AstPrjPrm *prj;
+int astMERset(struct AstPrjPrm *prj)
 
 {
    strcpy(prj->code, "MER");
@@ -2192,11 +2077,7 @@ struct AstPrjPrm *prj;
 
 /*--------------------------------------------------------------------------*/
 
-int astMERfwd(phi, theta, prj, x, y)
-
-const double phi, theta;
-struct AstPrjPrm *prj;
-double *x, *y;
+int astMERfwd(double phi, double theta, struct AstPrjPrm *prj, double *x, double *y)
 
 {
    if (prj->flag != WCS__MER) {
@@ -2215,11 +2096,7 @@ double *x, *y;
 
 /*--------------------------------------------------------------------------*/
 
-int astMERrev(x, y, prj, phi, theta)
-
-const double x, y;
-struct AstPrjPrm *prj;
-double *phi, *theta;
+int astMERrev(double x, double y, struct AstPrjPrm *prj, double *phi, double *theta)
 
 {
    if (prj->flag != WCS__MER) {
@@ -2249,9 +2126,7 @@ double *phi, *theta;
 *      prj->astPRJrev  Pointer to astSFLrev().
 *===========================================================================*/
 
-int astSFLset(prj)
-
-struct AstPrjPrm *prj;
+int astSFLset(struct AstPrjPrm *prj)
 
 {
    strcpy(prj->code, "SFL");
@@ -2276,11 +2151,7 @@ struct AstPrjPrm *prj;
 
 /*--------------------------------------------------------------------------*/
 
-int astSFLfwd(phi, theta, prj, x, y)
-
-const double phi, theta;
-struct AstPrjPrm *prj;
-double *x, *y;
+int astSFLfwd(double phi, double theta, struct AstPrjPrm *prj, double *x, double *y)
 
 {
    if (prj->flag != WCS__SFL) {
@@ -2295,11 +2166,7 @@ double *x, *y;
 
 /*--------------------------------------------------------------------------*/
 
-int astSFLrev(x, y, prj, phi, theta)
-
-const double x, y;
-struct AstPrjPrm *prj;
-double *phi, *theta;
+int astSFLrev(double x, double y, struct AstPrjPrm *prj, double *phi, double *theta)
 
 {
    double w;
@@ -2338,9 +2205,7 @@ double *phi, *theta;
 *      prj->astPRJrev  Pointer to astPARrev().
 *===========================================================================*/
 
-int astPARset(prj)
-
-struct AstPrjPrm *prj;
+int astPARset(struct AstPrjPrm *prj)
 
 {
    strcpy(prj->code, "PAR");
@@ -2369,11 +2234,7 @@ struct AstPrjPrm *prj;
 
 /*--------------------------------------------------------------------------*/
 
-int astPARfwd(phi, theta, prj, x, y)
-
-const double phi, theta;
-struct AstPrjPrm *prj;
-double *x, *y;
+int astPARfwd(double phi, double theta, struct AstPrjPrm *prj, double *x, double *y)
 
 {
    double s;
@@ -2391,11 +2252,7 @@ double *x, *y;
 
 /*--------------------------------------------------------------------------*/
 
-int astPARrev(x, y, prj, phi, theta)
-
-const double x, y;
-struct AstPrjPrm *prj;
-double *phi, *theta;
+int astPARrev(double x, double y, struct AstPrjPrm *prj, double *phi, double *theta)
 
 {
    double s, t;
@@ -2444,9 +2301,7 @@ double *phi, *theta;
 *      prj->astPRJrev  Pointer to astMOLrev().
 *===========================================================================*/
 
-int astMOLset(prj)
-
-struct AstPrjPrm *prj;
+int astMOLset(struct AstPrjPrm *prj)
 
 {
    strcpy(prj->code, "MOL");
@@ -2470,11 +2325,7 @@ struct AstPrjPrm *prj;
 
 /*--------------------------------------------------------------------------*/
 
-int astMOLfwd(phi, theta, prj, x, y)
-
-const double phi, theta;
-struct AstPrjPrm *prj;
-double *x, *y;
+int astMOLfwd(double phi, double theta, struct AstPrjPrm *prj, double *x, double *y)
 
 {
    int   j;
@@ -2518,11 +2369,7 @@ double *x, *y;
 
 /*--------------------------------------------------------------------------*/
 
-int astMOLrev(x, y, prj, phi, theta)
-
-const double x, y;
-struct AstPrjPrm *prj;
-double *phi, *theta;
+int astMOLrev(double x, double y, struct AstPrjPrm *prj, double *phi, double *theta)
 
 {
    double s, y0, z;
@@ -2590,9 +2437,7 @@ double *phi, *theta;
 *      prj->astPRJrev  Pointer to astAITrev().
 *===========================================================================*/
 
-int astAITset(prj)
-
-struct AstPrjPrm *prj;
+int astAITset(struct AstPrjPrm *prj)
 
 {
    strcpy(prj->code, "AIT");
@@ -2615,11 +2460,7 @@ struct AstPrjPrm *prj;
 
 /*--------------------------------------------------------------------------*/
 
-int astAITfwd(phi, theta, prj, x, y)
-
-const double phi, theta;
-struct AstPrjPrm *prj;
-double *x, *y;
+int astAITfwd(double phi, double theta, struct AstPrjPrm *prj, double *x, double *y)
 
 {
    double cthe, w;
@@ -2638,11 +2479,7 @@ double *x, *y;
 
 /*--------------------------------------------------------------------------*/
 
-int astAITrev(x, y, prj, phi, theta)
-
-const double x, y;
-struct AstPrjPrm *prj;
-double *phi, *theta;
+int astAITrev(double x, double y, struct AstPrjPrm *prj, double *phi, double *theta)
 
 {
    double s, u, xp, yp, z;
@@ -2653,12 +2490,12 @@ double *phi, *theta;
    }
 
    u = 1.0 - x*x*prj->w[2] - y*y*prj->w[1];
-   if (u < 0.0) {
-      if (u < -tol) {
+   if (u < 0.5) {
+      if (u < 0.5-tol) {
          return 2;
       }
 
-      u = 0.0;
+      u = 0.5;
    }
 
    z = sqrt(u);
@@ -2708,13 +2545,10 @@ double *phi, *theta;
 *      prj->astPRJrev  Pointer to astCOPrev().
 *===========================================================================*/
 
-int astCOPset(prj)
-
-struct AstPrjPrm *prj;
+int astCOPset(struct AstPrjPrm *prj)
 
 {
    strcpy(prj->code, "COP");
-   prj->flag   = icopysign(WCS__COP, prj->flag);
    prj->phi0   = 0.0;
    prj->theta0 = prj->p[1];
 
@@ -2740,19 +2574,18 @@ struct AstPrjPrm *prj;
    prj->astPRJfwd = astCOPfwd;
    prj->astPRJrev = astCOPrev;
 
+   prj->flag = icopysign(WCS__COP, prj->flag);
+
    return 0;
 }
 
 /*--------------------------------------------------------------------------*/
 
-int astCOPfwd(phi, theta, prj, x, y)
-
-const double phi, theta;
-struct AstPrjPrm *prj;
-double *x, *y;
+int astCOPfwd(double phi, double theta, struct AstPrjPrm *prj, double *x, double *y)
 
 {
    double a, r, s, t;
+   int bad;
 
    if (abs(prj->flag) != WCS__COP) {
       if (astCOPset(prj)) return 1;
@@ -2764,13 +2597,23 @@ double *x, *y;
       return 2;
    }
 
+   if (fabs(theta) == 90.0) {
+      /* Return an exact value at the poles (upstream 4.22): the pole on
+         the same side as the standard parallels is the apex of the cone,
+         and the other is on the far side. */
+      r = 0.0;
+      bad = (theta < 0.0) != (prj->p[1] < 0.0);
+   } else {
+      r = prj->w[2] - prj->w[3]*astSind(t)/s;
+      bad = r*prj->w[0] < 0.0;
+   }
+
    a = prj->w[0]*phi;
-   r = prj->w[2] - prj->w[3]*astSind(t)/s;
 
    *x =             r*astSind(a);
    *y = prj->w[2] - r*astCosd(a);
 
-   if (prj->flag > 0 && r*prj->w[0] < 0.0) {
+   if (prj->flag > 0 && bad) {
       return 2;
    }
 
@@ -2779,11 +2622,7 @@ double *x, *y;
 
 /*--------------------------------------------------------------------------*/
 
-int astCOPrev(x, y, prj, phi, theta)
-
-const double x, y;
-struct AstPrjPrm *prj;
-double *phi, *theta;
+int astCOPrev(double x, double y, struct AstPrjPrm *prj, double *phi, double *theta)
 
 {
    double a, dy, r;
@@ -2837,15 +2676,12 @@ double *phi, *theta;
 *      prj->astPRJrev  Pointer to astCOErev().
 *===========================================================================*/
 
-int astCOEset(prj)
-
-struct AstPrjPrm *prj;
+int astCOEset(struct AstPrjPrm *prj)
 
 {
    double theta1, theta2;
 
    strcpy(prj->code, "COE");
-   prj->flag   = WCS__COE;
    prj->phi0   = 0.0;
    prj->theta0 = prj->p[1];
 
@@ -2873,16 +2709,14 @@ struct AstPrjPrm *prj;
    prj->astPRJfwd = astCOEfwd;
    prj->astPRJrev = astCOErev;
 
+   prj->flag = WCS__COE;
+
    return 0;
 }
 
 /*--------------------------------------------------------------------------*/
 
-int astCOEfwd(phi, theta, prj, x, y)
-
-const double phi, theta;
-struct AstPrjPrm *prj;
-double *x, *y;
+int astCOEfwd(double phi, double theta, struct AstPrjPrm *prj, double *x, double *y)
 
 {
    double a, r;
@@ -2906,11 +2740,7 @@ double *x, *y;
 
 /*--------------------------------------------------------------------------*/
 
-int astCOErev(x, y, prj, phi, theta)
-
-const double x, y;
-struct AstPrjPrm *prj;
-double *phi, *theta;
+int astCOErev(double x, double y, struct AstPrjPrm *prj, double *phi, double *theta)
 
 {
    double a, dy, r, w;
@@ -2975,13 +2805,10 @@ double *phi, *theta;
 *      prj->astPRJrev  Pointer to astCODrev().
 *===========================================================================*/
 
-int astCODset(prj)
-
-struct AstPrjPrm *prj;
+int astCODset(struct AstPrjPrm *prj)
 
 {
    strcpy(prj->code, "COD");
-   prj->flag   = WCS__COD;
    prj->phi0   = 0.0;
    prj->theta0 = prj->p[1];
 
@@ -3004,16 +2831,14 @@ struct AstPrjPrm *prj;
    prj->astPRJfwd = astCODfwd;
    prj->astPRJrev = astCODrev;
 
+   prj->flag = WCS__COD;
+
    return 0;
 }
 
 /*--------------------------------------------------------------------------*/
 
-int astCODfwd(phi, theta, prj, x, y)
-
-const double phi, theta;
-struct AstPrjPrm *prj;
-double *x, *y;
+int astCODfwd(double phi, double theta, struct AstPrjPrm *prj, double *x, double *y)
 
 {
    double a, r;
@@ -3033,11 +2858,7 @@ double *x, *y;
 
 /*--------------------------------------------------------------------------*/
 
-int astCODrev(x, y, prj, phi, theta)
-
-const double x, y;
-struct AstPrjPrm *prj;
-double *phi, *theta;
+int astCODrev(double x, double y, struct AstPrjPrm *prj, double *phi, double *theta)
 
 {
    double a, dy, r;
@@ -3089,15 +2910,12 @@ double *phi, *theta;
 *      prj->astPRJrev  Pointer to astCOOrev().
 *===========================================================================*/
 
-int astCOOset(prj)
-
-struct AstPrjPrm *prj;
+int astCOOset(struct AstPrjPrm *prj)
 
 {
    double cos1, cos2, tan1, tan2, theta1, theta2;
 
    strcpy(prj->code, "COO");
-   prj->flag   = WCS__COO;
    prj->phi0   = 0.0;
    prj->theta0 = prj->p[1];
 
@@ -3132,16 +2950,14 @@ struct AstPrjPrm *prj;
    prj->astPRJfwd = astCOOfwd;
    prj->astPRJrev = astCOOrev;
 
+   prj->flag = WCS__COO;
+
    return 0;
 }
 
 /*--------------------------------------------------------------------------*/
 
-int astCOOfwd(phi, theta, prj, x, y)
-
-const double phi, theta;
-struct AstPrjPrm *prj;
-double *x, *y;
+int astCOOfwd(double phi, double theta, struct AstPrjPrm *prj, double *x, double *y)
 
 {
    double a, r;
@@ -3169,11 +2985,7 @@ double *x, *y;
 
 /*--------------------------------------------------------------------------*/
 
-int astCOOrev(x, y, prj, phi, theta)
-
-const double x, y;
-struct AstPrjPrm *prj;
-double *phi, *theta;
+int astCOOrev(double x, double y, struct AstPrjPrm *prj, double *phi, double *theta)
 
 {
    double a, dy, r;
@@ -3226,9 +3038,7 @@ double *phi, *theta;
 *      prj->astPRJrev  Pointer to astBONrev().
 *===========================================================================*/
 
-int astBONset(prj)
-
-struct AstPrjPrm *prj;
+int astBONset(struct AstPrjPrm *prj)
 
 {
    strcpy(prj->code, "BON");
@@ -3253,11 +3063,7 @@ struct AstPrjPrm *prj;
 
 /*--------------------------------------------------------------------------*/
 
-int astBONfwd(phi, theta, prj, x, y)
-
-const double phi, theta;
-struct AstPrjPrm *prj;
-double *x, *y;
+int astBONfwd(double phi, double theta, struct AstPrjPrm *prj, double *x, double *y)
 
 {
    double a, r;
@@ -3282,11 +3088,7 @@ double *x, *y;
 
 /*--------------------------------------------------------------------------*/
 
-int astBONrev(x, y, prj, phi, theta)
-
-const double x, y;
-struct AstPrjPrm *prj;
-double *phi, *theta;
+int astBONrev(double x, double y, struct AstPrjPrm *prj, double *phi, double *theta)
 
 {
    double a, cthe, dy, r;
@@ -3335,13 +3137,12 @@ double *phi, *theta;
 *      prj->w[0]    r0*(pi/180)
 *      prj->w[1]    1/r0
 *      prj->w[2]    2*r0
+*      prj->w[3]    (pi/180)/(2*r0)
 *      prj->astPRJfwd  Pointer to astPCOfwd().
 *      prj->astPRJrev  Pointer to astPCOrev().
 *===========================================================================*/
 
-int astPCOset(prj)
-
-struct AstPrjPrm *prj;
+int astPCOset(struct AstPrjPrm *prj)
 
 {
    strcpy(prj->code, "PCO");
@@ -3359,6 +3160,7 @@ struct AstPrjPrm *prj;
       prj->w[1] = 1.0/prj->w[0];
       prj->w[2] = 2.0*prj->r0;
    }
+   prj->w[3] = D2R/prj->w[2];
 
    prj->astPRJfwd = astPCOfwd;
    prj->astPRJrev = astPCOrev;
@@ -3368,11 +3170,7 @@ struct AstPrjPrm *prj;
 
 /*--------------------------------------------------------------------------*/
 
-int astPCOfwd(phi, theta, prj, x, y)
-
-const double phi, theta;
-struct AstPrjPrm *prj;
-double *x, *y;
+int astPCOfwd(double phi, double theta, struct AstPrjPrm *prj, double *x, double *y)
 
 {
    double a, cthe, cotthe, sthe;
@@ -3388,6 +3186,10 @@ double *x, *y;
    if (sthe == 0.0) {
       *x = prj->w[0]*phi;
       *y = 0.0;
+   } else if (fabs(theta) < 1.0e-4) {
+      /* To avoid cot(theta) blowing up near theta == 0 (upstream 4.22). */
+      *x = prj->w[0]*phi*cthe;
+      *y = (prj->w[0] + prj->w[3]*(*x)*(*x))*theta;
    } else {
       cotthe = cthe/sthe;
       *x = prj->r0*cotthe*astSind(a);
@@ -3399,11 +3201,7 @@ double *x, *y;
 
 /*--------------------------------------------------------------------------*/
 
-int astPCOrev(x, y, prj, phi, theta)
-
-const double x, y;
-struct AstPrjPrm *prj;
-double *phi, *theta;
+int astPCOrev(double x, double y, struct AstPrjPrm *prj, double *phi, double *theta)
 
 {
    int   j;
@@ -3498,9 +3296,7 @@ double *phi, *theta;
 *      prj->astPRJrev  Pointer to astTSCrev().
 *===========================================================================*/
 
-int astTSCset(prj)
-
-struct AstPrjPrm *prj;
+int astTSCset(struct AstPrjPrm *prj)
 
 {
    strcpy(prj->code, "TSC");
@@ -3525,11 +3321,7 @@ struct AstPrjPrm *prj;
 
 /*--------------------------------------------------------------------------*/
 
-int astTSCfwd(phi, theta, prj, x, y)
-
-const double phi, theta;
-struct AstPrjPrm *prj;
-double *x, *y;
+int astTSCfwd(double phi, double theta, struct AstPrjPrm *prj, double *x, double *y)
 
 {
    int   face;
@@ -3626,11 +3418,7 @@ double *x, *y;
 
 /*--------------------------------------------------------------------------*/
 
-int astTSCrev(x, y, prj, phi, theta)
-
-const double x, y;
-struct AstPrjPrm *prj;
-double *phi, *theta;
+int astTSCrev(double x, double y, struct AstPrjPrm *prj, double *phi, double *theta)
 
 {
    double l, m, n, xf, yf;
@@ -3718,9 +3506,7 @@ double *phi, *theta;
 *      prj->astPRJrev  Pointer to astCSCrev().
 *===========================================================================*/
 
-int astCSCset(prj)
-
-struct AstPrjPrm *prj;
+int astCSCset(struct AstPrjPrm *prj)
 
 {
    strcpy(prj->code, "CSC");
@@ -3745,11 +3531,7 @@ struct AstPrjPrm *prj;
 
 /*--------------------------------------------------------------------------*/
 
-int astCSCfwd(phi, theta, prj, x, y)
-
-const double phi, theta;
-struct AstPrjPrm *prj;
-double *x, *y;
+int astCSCfwd(double phi, double theta, struct AstPrjPrm *prj, double *x, double *y)
 
 {
    int   face;
@@ -3881,11 +3663,7 @@ double *x, *y;
 
 /*--------------------------------------------------------------------------*/
 
-int astCSCrev(x, y, prj, phi, theta)
-
-const double x, y;
-struct AstPrjPrm *prj;
-double *phi, *theta;
+int astCSCrev(double x, double y, struct AstPrjPrm *prj, double *phi, double *theta)
 
 {
    int   face;
@@ -4041,9 +3819,7 @@ double *phi, *theta;
 *      prj->astPRJrev  Pointer to astQSCrev().
 *===========================================================================*/
 
-int astQSCset(prj)
-
-struct AstPrjPrm *prj;
+int astQSCset(struct AstPrjPrm *prj)
 
 {
    strcpy(prj->code, "QSC");
@@ -4068,11 +3844,7 @@ struct AstPrjPrm *prj;
 
 /*--------------------------------------------------------------------------*/
 
-int astQSCfwd(phi, theta, prj, x, y)
-
-const double phi, theta;
-struct AstPrjPrm *prj;
-double *x, *y;
+int astQSCfwd(double phi, double theta, struct AstPrjPrm *prj, double *x, double *y)
 
 {
    int   face;
@@ -4184,7 +3956,7 @@ double *x, *y;
          t = theta*D2R;
          p = fmod(phi,360.0);
          if (p > 180.0) p -= 360.0;
-         p *= (90.0 + p)*D2R;
+         p = (90.0 + p)*D2R;
          rhu = (p*p + t*t)/2.0;
       }
       x0  =  6;
@@ -4248,11 +4020,7 @@ double *x, *y;
 
 /*--------------------------------------------------------------------------*/
 
-int astQSCrev(x, y, prj, phi, theta)
-
-const double x, y;
-struct AstPrjPrm *prj;
-double *phi, *theta;
+int astQSCrev(double x, double y, struct AstPrjPrm *prj, double *phi, double *theta)
 
 {
    int   direct, face;
@@ -4452,9 +4220,7 @@ double *phi, *theta;
 
 *===========================================================================*/
 
-int astHPXset(prj)
-
-struct AstPrjPrm *prj;
+int astHPXset(struct AstPrjPrm *prj)
 
 {
    strcpy(prj->code, "HPX");
@@ -4490,11 +4256,7 @@ struct AstPrjPrm *prj;
 
 /*--------------------------------------------------------------------------*/
 
-int astHPXfwd(phi, theta, prj, x, y)
-
-const double phi, theta;
-struct AstPrjPrm *prj;
-double *x, *y;
+int astHPXfwd(double phi, double theta, struct AstPrjPrm *prj, double *x, double *y)
 
 {
    double abssin, sigma, sinthe, phic;
@@ -4521,7 +4283,7 @@ double *x, *y;
       hodd =  ((int)prj->p[1]) % 2;
       if( !prj->n && theta <= 0.0 ) hodd = 1 - hodd;
       if( hodd ) {
-         phic = -180.0 + (2.0*floor( prj->w[7] * phi + 1/2 ) + prj->p[1] ) * prj->w[6];
+         phic = -180.0 + (2.0*floor( prj->w[7] * phi + 0.5 ) + prj->p[1] ) * prj->w[6];
       } else {
          phic = -180.0 + (2.0*floor( prj->w[7] * phi ) +  prj->p[1] + 1 ) * prj->w[6];
       }
@@ -4533,6 +4295,9 @@ double *x, *y;
       *y = prj->w[9] * ( prj->w[4] - sigma );
       if( theta < 0 ) *y = -*y;
 
+/* Put the phi = 180 meridian in the expected place (upstream 4.7). */
+      if( 180.0 < *x ) *x = 360.0 - *x;
+
    }
 
    return 0;
@@ -4540,15 +4305,11 @@ double *x, *y;
 
 /*--------------------------------------------------------------------------*/
 
-int astHPXrev(x, y, prj, phi, theta)
-
-const double x, y;
-struct AstPrjPrm *prj;
-double *phi, *theta;
+int astHPXrev(double x, double y, struct AstPrjPrm *prj, double *phi, double *theta)
 
 {
    double absy, sigma, t, yr, xc;
-   int hodd;
+   int hodd, pole;
 
    if (prj->flag != WCS__HPX) {
       if (astHPXset(prj)) return 1;
@@ -4568,7 +4329,9 @@ double *phi, *theta;
       }
 
 /* Polar zone */
-   } else if( absy <= 90 ){
+/* The polar zone extends to (K+1)/2 facets of 180/H degrees (upstream
+   wcslib 4.7). */
+   } else if( absy <= prj->w[4]*prj->w[6] + 1.0e-12 ){
 
 
 /* DSB - The expression for xc is conditioned differently to the
@@ -4577,32 +4340,47 @@ double *phi, *theta;
       hodd =  ((int)prj->p[1]) % 2;
       if( !prj->n && yr <= 0.0 ) hodd = 1 - hodd;
       if( hodd ) {
-         xc = -180.0 + (2.0*floor( prj->w[7] * x + 1/2 ) + prj->p[1] ) * prj->w[6];
+         xc = -180.0 + (2.0*floor( prj->w[7] * x + 0.5 ) + prj->p[1] ) * prj->w[6];
       } else {
          xc = -180.0 + (2.0*floor( prj->w[7] * x ) +  prj->p[1] + 1 ) * prj->w[6];
       }
 
       sigma = prj->w[4] - absy / prj->w[6];
 
-      if( sigma == 0.0 ) {
-         return 2;
-      } else {
+/* At the pole sigma is zero and only the apex of the facet, x = xc, is
+   on the sphere: upstream wcslib (4.3) divides by 1e-9 in place of sigma
+   there, so x within 1e-9 of a facet half-width of xc is accepted.  A
+   point is on the facet if (x - xc)/sigma is less than a facet half-width,
+   with a margin of 1e-12 degrees for rounding (upstream 4.7 and 4.20).
 
+   Upstream takes only sigma == 0 as the pole.  Here y within 1e-12
+   degrees of the pole's, on either side, is the pole, since converting
+   x and y to radians and back, as a WcsMap does, moves the pole's y by a
+   few ULP for some H and K, and dividing by the resulting sigma of about
+   1e-16 rejects it. */
+      pole = fabs( sigma )*prj->w[6] <= 1.0e-12;
+      if( pole ) {
+         t = ( x - xc )*1.0e9;
+      } else {
          t = ( x - xc )/sigma;
-         if( fabs( t ) <= prj->w[6] ) {
-            *phi = prj->w[1] *( xc + t );
-         } else {
+      }
+      if( fabs( t ) < prj->w[6] + 1.0e-12 ) {
+         *phi = prj->w[1] *( xc + t );
+      } else {
+         return 2;
+      }
+
+      if( pole ) {
+         *theta = 90.0;
+      } else {
+         t = 1.0 - sigma*sigma/prj->p[2];
+         if( t < -1.0 || t > 1.0 ) {
             return 2;
+         } else {
+            *theta = astASind( t );
          }
       }
-
-      t = 1.0 - sigma*sigma/prj->p[2];
-      if( t < -1.0 || t > 1.0 ) {
-         return 2;
-      } else {
-         *theta = astASind( t );
-         if( y < 0 ) *theta = -*theta;
-      }
+      if( y < 0 ) *theta = -*theta;
 
    } else {
       return 2;
@@ -4633,9 +4411,7 @@ double *phi, *theta;
 *      prj->astPRJrev Pointer to astXPHrev().
 *===========================================================================*/
 
-int astXPHset(prj)
-
-struct AstPrjPrm *prj;
+int astXPHset(struct AstPrjPrm *prj)
 
 {
   strcpy(prj->code, "XPH");
@@ -4666,11 +4442,7 @@ struct AstPrjPrm *prj;
 
 /*--------------------------------------------------------------------------*/
 
-int astXPHfwd(phi, theta, prj, x, y)
-
-const double phi, theta;
-struct AstPrjPrm *prj;
-double *x, *y;
+int astXPHfwd(double phi, double theta, struct AstPrjPrm *prj, double *x, double *y)
 
 {
   double abssin, chi, eta, psi, sigma, sinthe, xi;
@@ -4747,11 +4519,7 @@ double *x, *y;
 
 /*--------------------------------------------------------------------------*/
 
-int astXPHrev(x, y, prj, phi, theta)
-
-const double x, y;
-struct AstPrjPrm *prj;
-double *phi, *theta;
+int astXPHrev(double x, double y, struct AstPrjPrm *prj, double *phi, double *theta)
 
 {
   double abseta, eta, eta1, sigma, xi, xi1, xr, yr;

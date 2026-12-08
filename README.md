@@ -19,6 +19,12 @@ User docs are available at http://starlink.github.io/starlink-pyast/pyast.html
 
 ## History
 
+### 4.3.1
+
+* Include the wcslib projection code from AST 9.6.0.
+  Earlier releases bundled the wcslib files from 2019 alongside the current AST library, so they lacked the projection fixes from AST 9.4.0 and 9.6.0 (ZPN, AIT, HPX, QSC, PCO and COP corrections, exact `cosd`/`sind` at multiples of 90 degrees, and parenthesized `D2R`/`R2D` constants).
+  Projected values now agree bit-for-bit with the C AST 9.6.0 library, which differ in the last few bits from those of 4.3.0.
+
 ### 4.3.0
 
 * Update to AST release 9.6.0.
